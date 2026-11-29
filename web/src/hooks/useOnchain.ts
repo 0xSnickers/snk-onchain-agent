@@ -3,7 +3,6 @@ import { onchainApi } from '@/services/api/onchainApi';
 export const onchainKeys = {
   wallet: ['wallet'] as const,
   overview: ['wallet', 'overview'] as const,
-  health: ['health'] as const,
   kols: ['kols'] as const,
   market: (query: string, chain: string) => ['market', query, chain] as const,
 };

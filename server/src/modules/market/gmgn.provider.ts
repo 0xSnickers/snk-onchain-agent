@@ -18,40 +18,94 @@ export const numberOrNull = (value: unknown): number | null => {
     : null;
 };
 const text = (v: unknown) => (typeof v === "string" ? v.slice(0, 160) : "");
+const GMGN_MIN_SPACING_MS = 250;
+const GMGN_RETRY_DELAYS_MS = [400, 1200];
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    timer.unref?.();
+  });
+
 @Injectable()
 export class GmgnProvider {
   private queue: Promise<void> = Promise.resolve();
+  private inflight = new Map<string, Promise<Row>>();
   private blockedUntil = 0;
+  private lastCallAt = 0;
+
+  isRateLimited(): boolean {
+    return this.blockedUntil > Date.now();
+  }
+
   private run(args: string[]): Promise<Row> {
-    const task = this.queue.then(() => this.execute(args));
+    const key = args.join("\0");
+    const existing = this.inflight.get(key);
+    if (existing) return existing;
+    const task = this.queue
+      .then(() => this.executeWithRetry(args))
+      .finally(() => {
+        if (this.inflight.get(key) === task) this.inflight.delete(key);
+      });
+    this.inflight.set(key, task);
     this.queue = task.then(
       () => undefined,
       () => undefined,
     );
     return task;
   }
+
+  private async executeWithRetry(args: string[]): Promise<Row> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= GMGN_RETRY_DELAYS_MS.length; attempt++) {
+      const waitMs = GMGN_MIN_SPACING_MS - (Date.now() - this.lastCallAt);
+      if (waitMs > 0) await sleep(waitMs);
+      this.lastCallAt = Date.now();
+      try {
+        return await this.execute(args);
+      } catch (err) {
+        lastError = err;
+        const code = err instanceof AppError ? err.code : "";
+        if (
+          code === "GMGN_NOT_CONFIGURED" ||
+          code === "GMGN_RATE_LIMITED" ||
+          attempt >= GMGN_RETRY_DELAYS_MS.length
+        ) {
+          throw err;
+        }
+        await sleep(GMGN_RETRY_DELAYS_MS[attempt]!);
+      }
+    }
+    throw lastError;
+  }
+
   private execute(args: string[]): Promise<Row> {
-    if (this.blockedUntil > Date.now())
+    if (this.blockedUntil > Date.now()) {
+      const retrySec = Math.max(
+        1,
+        Math.ceil((this.blockedUntil - Date.now()) / 1000),
+      );
       return Promise.reject(
         new AppError(
           "GMGN_RATE_LIMITED",
-          `GMGN rate limited; retry after ${new Date(this.blockedUntil).toISOString()}`,
+          `GMGN rate limited; retry in ${retrySec}s`,
           429,
         ),
       );
+    }
     return new Promise((resolve, reject) => {
       execFile(
         process.env.GMGN_CLI_PATH || "gmgn-cli",
-        ["market", ...args, "--raw"],
+        [...args, "--raw"],
         {
-          timeout: 25000,
+          timeout: 18000,
           maxBuffer: 4 * 1024 * 1024,
           env: { ...process.env, GMGN_DEBUG: "" },
         },
         (error, stdout, stderr) => {
           // Never log raw CLI output, headers or credential configuration.
           if (error) {
-            if (/429|RATE_LIMIT/.test(stderr)) {
+            if (/429|RATE_LIMIT|Too Many Requests|quota exceeded/i.test(stderr)) {
               const reset = stderr.match(/resets at (.+?) \(~/)?.[1];
               const resetTime = reset ? Date.parse(reset) : NaN;
               this.blockedUntil = Math.max(
@@ -60,22 +114,41 @@ export class GmgnProvider {
                   ? resetTime + 1000
                   : Date.now() + 60000,
               );
+              const retrySec = Math.max(
+                1,
+                Math.ceil((this.blockedUntil - Date.now()) / 1000),
+              );
               return reject(
                 new AppError(
                   "GMGN_RATE_LIMITED",
-                  `GMGN rate limited; retry after ${new Date(this.blockedUntil).toISOString()}`,
+                  `GMGN rate limited; retry in ${retrySec}s`,
                   429,
                 ),
               );
             }
-            const missing = stderr.includes("GMGN_API_KEY is required");
+            if (stderr.includes("GMGN_API_KEY is required")) {
+              return reject(
+                new AppError(
+                  "GMGN_NOT_CONFIGURED",
+                  "Configure GMGN_API_KEY locally for market data",
+                  409,
+                ),
+              );
+            }
+            if (error.killed || /ETIMEDOUT|timed out/i.test(stderr)) {
+              return reject(
+                new AppError(
+                  "GMGN_TIMEOUT",
+                  "GMGN upstream timed out. Please retry shortly.",
+                  504,
+                ),
+              );
+            }
             return reject(
               new AppError(
-                missing ? "GMGN_NOT_CONFIGURED" : "GMGN_UNAVAILABLE",
-                missing
-                  ? "Configure GMGN_API_KEY locally for market data"
-                  : "GMGN request failed. Check CLI, network and API quota.",
-                missing ? 409 : 502,
+                "GMGN_UNAVAILABLE",
+                "GMGN request failed. Check CLI, network and API quota.",
+                502,
               ),
             );
           }
@@ -105,6 +178,7 @@ export class GmgnProvider {
   }
   async trending(chain: string) {
     const data = await this.run([
+      "market",
       "trending",
       "--chain",
       chain === "solana" ? "sol" : "bsc",
@@ -153,14 +227,20 @@ export class GmgnProvider {
       tokens,
     };
   }
-  async kline(chain: string, address: string, resolution: string) {
+  async kline(
+    chain: string,
+    address: string,
+    resolution: string,
+    range?: { from?: number; to?: number },
+  ) {
     if (!validMarketAddress(chain, address))
       throw new AppError(
         "INVALID_MARKET_ADDRESS",
         "Token address does not match the selected chain",
         400,
       );
-    const data = await this.run([
+    const args = [
+      "market",
       "kline",
       "--chain",
       chain === "solana" ? "sol" : "bsc",
@@ -168,7 +248,10 @@ export class GmgnProvider {
       address,
       "--resolution",
       resolution,
-    ]);
+    ];
+    if (range?.from !== undefined) args.push("--from", String(range.from));
+    if (range?.to !== undefined) args.push("--to", String(range.to));
+    const data = await this.run(args);
     if (!Array.isArray(data.list))
       throw new AppError(
         "GMGN_INVALID_RESPONSE",
@@ -188,7 +271,11 @@ export class GmgnProvider {
     for (const row of data.list as Row[]) {
       const rawTime = numberOrNull(row.time);
       const time =
-        rawTime === null ? null : rawTime > 1e11 ? rawTime / 1000 : rawTime;
+        rawTime === null
+          ? null
+          : rawTime > 1e11
+            ? Math.floor(rawTime / 1000)
+            : rawTime;
       const open = numberOrNull(row.open),
         high = numberOrNull(row.high),
         low = numberOrNull(row.low),
@@ -228,5 +315,62 @@ export class GmgnProvider {
       fetchedAt: new Date().toISOString(),
       candles: [...byTime.values()].sort((a, b) => a.time - b.time).slice(-500),
     };
+  }
+  async tokenMigration(chain: string, address: string) {
+    if (!validMarketAddress(chain, address)) return null;
+    try {
+      const data = await this.run([
+        "token",
+        "info",
+        "--chain",
+        chain === "solana" ? "sol" : "bsc",
+        "--address",
+        address,
+      ]);
+      const rawMigrated = numberOrNull(data.migrated_timestamp);
+      const migratedAt =
+        rawMigrated !== null && rawMigrated > 0
+          ? rawMigrated > 1e11
+            ? Math.floor(rawMigrated / 1000)
+            : Math.floor(rawMigrated)
+          : null;
+      const priceObj =
+        data.price && typeof data.price === "object"
+          ? (data.price as Row)
+          : null;
+      const priceNum = numberOrNull(priceObj?.price);
+      const price1hNum = numberOrNull(priceObj?.price_1h);
+      const change1hPercent =
+        priceNum !== null && price1hNum !== null && price1hNum > 0
+          ? ((priceNum - price1hNum) / price1hNum) * 100
+          : null;
+      const supply =
+        numberOrNull(data.circulating_supply) ?? numberOrNull(data.total_supply);
+      const platform = text(data.launchpad_platform) || null;
+      return {
+        migratedAt,
+        migratedPool: text(data.migrated_pool) || null,
+        launchpadPlatform: platform,
+        migrationMarketCapUsd: numberOrNull(data.migration_market_cap),
+        overview: {
+          symbol: text(data.symbol) || null,
+          name: text(data.name) || null,
+          imageUrl: imageUrl(data.logo),
+          platform,
+          priceUsd: priceNum === null ? null : String(priceObj?.price),
+          change1hPercent,
+          volume1hUsd: numberOrNull(priceObj?.volume_1h),
+          liquidityUsd: numberOrNull(data.liquidity),
+          marketCapUsd:
+            priceNum !== null && supply !== null && supply > 0
+              ? priceNum * supply
+              : null,
+          holders: numberOrNull(data.holder_count),
+          url: `https://gmgn.ai/${chain === "solana" ? "sol" : "bsc"}/token/${encodeURIComponent(address)}`,
+        },
+      };
+    } catch {
+      return null;
+    }
   }
 }

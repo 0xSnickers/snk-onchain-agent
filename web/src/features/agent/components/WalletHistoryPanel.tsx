@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { agentApi } from '@/services/api/agentApi';
 import { agentKeys, assertScope } from '../hooks/useAgent';
+import { ChainIcon } from '@/components/feature/ChainIcon';
+import { chainFromId } from '@/utils/chain';
 import { PreciseAmount } from '@/components/feature/PreciseAmount';
 import { tokenUnits } from '@/utils/tokenUnits';
 import { errorMessage } from '@/utils/format';
@@ -62,11 +64,15 @@ export function WalletHistoryPanel({
       )}
       {!history.isError && rows.length > 0 && (
         <div className="item-grid">
-          {rows.map((row) => (
+          {rows.map((row) => {
+            const rowChain = chainFromId(row.chainId);
+            return (
             <article className="activity-card" key={row.id}>
               <div className="activity-meta">
                 <strong>{t(`agent.${row.type}`)}</strong>
-                <span className="badge">{row.chainId}</span>
+                <span className="badge">
+                  {rowChain && <ChainIcon chain={rowChain} size={12} />} {row.chainId}
+                </span>
                 <span className="badge">{row.status}</span>
                 <time>
                   {row.txTime ? new Date(row.txTime).toLocaleString() : t('agent.unknown')}
@@ -133,7 +139,8 @@ export function WalletHistoryPanel({
                 </button>
               ))}
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
       <div className="agent-toolbar">

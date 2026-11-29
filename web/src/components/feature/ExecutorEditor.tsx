@@ -43,7 +43,7 @@ export function ExecutorEditor({
   });
   return (
     <form
-      className="kol-editor"
+      className="executor-editor"
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate();

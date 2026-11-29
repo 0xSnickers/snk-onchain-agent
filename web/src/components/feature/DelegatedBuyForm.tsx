@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { delegationApi } from '@/services/api/delegationApi';
 import { Button } from '@/components/ui/button';
+import { ChainIcon } from './ChainIcon';
 import { errorMessage } from '@/utils/format';
 export function DelegatedBuyForm({ briefId }: { briefId: string }) {
   const { t } = useTranslation();
@@ -71,7 +72,7 @@ export function DelegatedBuyForm({ briefId }: { briefId: string }) {
           />
         </label>
         <label>
-          {t('delegation.asset')}{' '}
+          {t('delegation.asset')} {asset === 'BNB' && <ChainIcon chain="bsc" size={14} />}{' '}
           <select value={asset} onChange={(e) => setAsset(e.target.value as 'BNB' | 'USDT')}>
             <option>BNB</option>
             <option>USDT</option>

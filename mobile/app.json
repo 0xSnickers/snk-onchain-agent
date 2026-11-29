@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "SNK Agent Wallet",
+    "slug": "snk-onchain-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#13121c",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.snk.onchain.mobile"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#13121c",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.snk.onchain.mobile"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "static",
+      "bundler": "metro",
+      "backgroundColor": "#13121c"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-localization"
+    ],
+    "scheme": "snkagent",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

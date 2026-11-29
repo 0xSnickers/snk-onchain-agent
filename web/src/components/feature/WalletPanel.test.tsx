@@ -15,6 +15,7 @@ const holdings = {
   source: 'BSC_RPC',
   fetchedAt: '2026-10-28T08:00:00.000Z',
   bnbPriceUsd: '600',
+  solPriceUsd: null,
   holdersSnapshot: { fetchedAt: '2026-10-28T09:42:41.406Z' },
   failures: [],
   assets: [
@@ -62,8 +63,10 @@ it('shows the ledger address, BNB value and an NFT still held', async () => {
   show();
   expect(await screen.findByText(address)).toBeInTheDocument();
   expect(screen.getAllByText('$0.600000')).toHaveLength(2);
+  expect(document.querySelectorAll('img[src="/binance.png"]').length).toBeGreaterThanOrEqual(3);
   await userEvent.click(screen.getByRole('tab', { name: 'NFT 1' }));
   expect(screen.getByText('BOO')).toBeInTheDocument();
+  expect(document.querySelector('.kind-nft .asset-mark img')).toBeNull();
   expect(screen.getByText('1743 持有者')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Sign in/ })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: '隐藏资产金额' }));

@@ -1,5 +1,6 @@
 import type { WalletHoldings } from '@snk/contracts';
 import { useTranslation } from 'react-i18next';
+import { ChainIcon } from '../ChainIcon';
 import { PreciseAmount } from '../PreciseAmount';
 import { usd } from '@/utils/format';
 
@@ -25,7 +26,8 @@ export function HoldingsSummary({
           {mask(native?.valueUsd ? usd(native.valueUsd) : '—')}
         </strong>
         <p className="wallet-native">
-          BNB {hidden ? '••••' : <PreciseAmount value={native?.balance} />}
+          <ChainIcon chain="bsc" size={14} /> BNB{' '}
+          {hidden ? '••••' : <PreciseAmount value={native?.balance} />}
         </p>
         {showAddress && <code className="full-address">{data.address}</code>}
         <p className="muted small">{t('onchain.assetsNote')}</p>

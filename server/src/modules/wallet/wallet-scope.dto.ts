@@ -1,4 +1,5 @@
 import { IsOptional, Matches } from "class-validator";
+import { WORKBENCH_WALLET_SCOPE } from "./wallet-scope";
 export class WalletScopeQuery {
-  @IsOptional() @Matches(/^EVM:0x(?!0{40}$)[0-9a-f]{40}$/) walletScope?: string;
+  @IsOptional() @Matches(WORKBENCH_WALLET_SCOPE) walletScope?: string;
 }

@@ -1,4 +1,5 @@
 import { AppError } from "../../common/http";
+import { tokenAddress } from "../market/token-address";
 export type Command =
   | "status"
   | "address"
@@ -6,6 +7,7 @@ export type Command =
   | "chains"
   | "settings"
   | "signin"
+  | "signout"
   | "verify"
   | "contractPreview"
   | "contractExecute"
@@ -45,6 +47,7 @@ export function commandArgs(command: Command, input?: string | WalletInput) {
     chains: ["wallet", "chains"],
     settings: ["wallet", "settings"],
     signin: ["auth", "signin"],
+    signout: ["auth", "signout"],
   };
   if (fixed[command]) return [...fixed[command]!, "--json"];
   const id = (v: unknown) => {
@@ -81,9 +84,9 @@ export function commandArgs(command: Command, input?: string | WalletInput) {
   }
   if (command === "orders")
     return ["market-order", "list", "--orderId", id(d.orderId), "--json"];
-  if (d.chainId !== "56") return invalid();
   if (command === "contractPreview") {
     if (
+      d.chainId !== "56" ||
       !evmAddress(d.from) ||
       !evmAddress(d.to) ||
       !/^0x([a-fA-F0-9]{2}){4,4096}$/.test(d.inputData || "")
@@ -106,9 +109,19 @@ export function commandArgs(command: Command, input?: string | WalletInput) {
     ];
   }
   if (command === "quote" || command === "swap") {
+    if (!["56", "CT_501"].includes(d.chainId || "")) return invalid();
+    const validAddress = (v: unknown) => {
+      if (d.chainId === "56") return evmAddress(v);
+      try {
+        tokenAddress("solana", v as string);
+        return true;
+      } catch {
+        return false;
+      }
+    };
     if (
-      !evmAddress(d.fromToken) ||
-      !evmAddress(d.toToken) ||
+      !validAddress(d.fromToken) ||
+      !validAddress(d.toToken) ||
       !/^(?:0|[1-9]\d{0,17})(?:\.\d{1,18})?$/.test(d.amount || "") ||
       Number(d.amount) <= 0
     )
@@ -123,11 +136,11 @@ export function commandArgs(command: Command, input?: string | WalletInput) {
       "market-order",
       command === "swap" ? "swap" : "quote",
       "--binanceChainId",
-      "56",
+      d.chainId!,
       "--fromToken",
-      d.fromToken,
+      d.fromToken!,
       "--toToken",
-      d.toToken,
+      d.toToken!,
       "--fromTokenQty",
       d.amount!,
       "--slippage",

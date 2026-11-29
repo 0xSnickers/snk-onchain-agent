@@ -7,6 +7,7 @@ import type { MarketChain, MemeToken } from '@snk/contracts';
 import { useMarket } from '@/hooks/useOnchain';
 import { onchainApi } from '@/services/api/onchainApi';
 import { errorMessage, tokenPercent, tokenUsd } from '@/utils/format';
+import { useActiveChain } from '@/utils/activeChainStorage';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { RemoteImage } from './RemoteImage';
 import { ChainIcon } from './ChainIcon';
@@ -20,9 +21,10 @@ export function MarketPanel({ compact = false }: { compact?: boolean }) {
     <div>
       <div className="chart-periods market-views" aria-label={t('market.marketView')}>
         <button aria-pressed={view === 'agent'} onClick={() => setView('agent')}>
-          {t('market.agentTab')}
+          <ChainIcon chain="bsc" size={14} /> {t('market.agentTab')}
         </button>
         <button aria-pressed={view === 'trending'} onClick={() => setView('trending')}>
+          <ChainIcon chain="solana" size={14} /> <ChainIcon chain="bsc" size={14} />{' '}
           {t('market.trendingTab')}
         </button>
       </div>
@@ -34,7 +36,7 @@ function StandardMarketPanel({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
-  const [chain, setChain] = useState<MarketChain>('bsc');
+  const [chain, setChain] = useActiveChain();
   const [selected, setSelected] = useState('');
   const trending = useQuery({
     queryKey: ['market', 'tokens', chain],

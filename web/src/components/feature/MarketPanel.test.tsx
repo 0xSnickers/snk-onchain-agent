@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { I18nextProvider } from 'react-i18next';
 import { i18n } from '@/i18n';
 import { onchainApi } from '@/services/api/onchainApi';
+import { ACTIVE_CHAIN_STORAGE_KEY } from '@/utils/activeChainStorage';
 import { MarketPanel } from './MarketPanel';
 vi.mock('@/services/api/onchainApi', () => ({
   onchainApi: { tokens: vi.fn(), market: vi.fn(), agentLaunches: vi.fn() },
@@ -14,7 +15,10 @@ vi.mock('./market/MarketChart', () => ({
     <div data-testid="chart">{token?.symbol || 'unselected'}</div>
   ),
 }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.localStorage.removeItem(ACTIVE_CHAIN_STORAGE_KEY);
+});
 it('formats token prices by magnitude, only SOL/BNB choices, and clears old-chain data during loading', async () => {
   await i18n.changeLanguage('zh-CN');
   vi.mocked(onchainApi.agentLaunches).mockResolvedValue({
@@ -65,4 +69,18 @@ it('formats token prices by magnitude, only SOL/BNB choices, and clears old-chai
   await userEvent.selectOptions(screen.getByLabelText('网络'), 'solana');
   await waitFor(() => expect(screen.queryByText('$0.12')).not.toBeInTheDocument());
   expect(screen.getByTestId('chart')).toHaveTextContent('unselected');
+  expect(window.localStorage.getItem(ACTIVE_CHAIN_STORAGE_KEY)).toBe('solana');
+
+  // Remount simulates page refresh: restores cached 'solana' instead of reverting to 'bsc'.
+  cleanup();
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <MarketPanel compact />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+  expect(screen.getByLabelText('网络')).toHaveValue('solana');
 });

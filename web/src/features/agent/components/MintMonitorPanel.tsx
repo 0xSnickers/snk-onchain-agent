@@ -6,6 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { agentApi } from '@/services/api/agentApi';
 import { agentKeys, useRefreshAgent } from '../hooks/useAgent';
 import { Button } from '@/components/ui/button';
+import { ChainIcon } from '@/components/feature/ChainIcon';
+import { chainFromId } from '@/utils/chain';
 import { errorMessage } from '@/utils/format';
 import { CandidateForm } from './CandidateForm';
 import { ResearchBriefCard } from './ResearchBriefCard';
@@ -81,13 +83,15 @@ export function MintMonitorPanel({ scope, onRun }: { scope: string; onRun: (id: 
             <p className="empty-small">{t('agent.noCandidates')}</p>
           )}
           <div className="item-grid">
-            {filtered.map((c) => (
+            {filtered.map((c) => {
+              const chain = chainFromId(c.chainId);
+              return (
               <article className="candidate-row" key={c.id}>
                 <div className="activity-meta">
                   <strong>{c.name || c.symbol || t(`agent.${c.class}`)}</strong>
                   <span className="badge">{t(`agent.${c.status}`, c.status)}</span>
                   <span className="muted small">
-                    {c.source} · {c.chainId}
+                    {c.source} · {chain && <ChainIcon chain={chain} size={12} />} {c.chainId}
                   </span>
                 </div>
                 <code className="full-address">{c.contractAddress}</code>
@@ -129,7 +133,8 @@ export function MintMonitorPanel({ scope, onRun }: { scope: string; onRun: (id: 
                   )}
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
           {queue.error && (
             <p role="alert" className="error-message">

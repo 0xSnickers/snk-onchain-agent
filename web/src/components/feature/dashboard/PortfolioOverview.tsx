@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowUpRight, Eye, EyeOff, Radio, ListChecks, Wallet } from 'lucide-react';
 import { LoadingState } from '@/components/feedback/LoadingState';
+import { ChainIcon } from '../ChainIcon';
 import { HoldingsSummary } from '../wallet/HoldingsSummary';
 import { useHoldings } from '../wallet/useHoldings';
 import { errorMessage } from '@/utils/format';
@@ -22,7 +23,9 @@ export function PortfolioOverview() {
     <section className="desk" aria-label={t('design.dashboard')}>
       <div className="desk-bar">
         <span className="badge">{t('onchain.delegated')}</span>
-        <span className="badge">{t('onchain.assetsSource')}</span>
+        <span className="badge">
+          <ChainIcon chain="bsc" size={13} /> {t('onchain.assetsSource')}
+        </span>
         <button
           className="text-action"
           type="button"

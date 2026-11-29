@@ -3,6 +3,7 @@ import type { HoldingAsset } from '@snk/contracts';
 import { useTranslation } from 'react-i18next';
 import { Check, Copy, ExternalLink, Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { LoadingState } from '@/components/feedback/LoadingState';
+import { ChainIcon } from './ChainIcon';
 import { PreciseAmount } from './PreciseAmount';
 import { HoldingsSummary } from './wallet/HoldingsSummary';
 import { byKind, shortAddress, useHoldings } from './wallet/useHoldings';
@@ -33,7 +34,9 @@ export function WalletPanel({ detailed = false }: { detailed?: boolean }) {
       <div className="wallet-identity panel">
         <div>
           <span className="badge">{t('onchain.delegated')}</span>
-          <span className="badge">{t('onchain.assetsSource')}</span>
+          <span className="badge">
+            <ChainIcon chain="bsc" size={13} /> {t('onchain.assetsSource')}
+          </span>
           <p className="eyebrow">{t('onchain.ledgerAddress')}</p>
           {data && <code className="full-address">{data.address}</code>}
         </div>
@@ -194,17 +197,33 @@ function AssetLine({
       : t(asset.holdersConfidence === 'lower_bound' ? 'design.holdersLower' : 'design.holders', {
           count: asset.holders,
         });
+  const nativeChain =
+    asset.kind === 'NATIVE'
+      ? (asset.symbol || '').toUpperCase() === 'SOL'
+        ? 'solana'
+        : 'bsc'
+      : null;
+  const hasHttpsImage = Boolean(asset.imageUrl?.startsWith('https://'));
   return (
     <li className={`asset-row kind-${asset.kind.toLowerCase()}`} title={title}>
       <span className="asset-mark" aria-hidden="true">
-        {(asset.symbol || asset.name || '?').slice(0, 1).toUpperCase()}
+        {nativeChain && !hasHttpsImage ? (
+          <ChainIcon chain={nativeChain} size={22} />
+        ) : (
+          (asset.symbol || asset.name || '?').slice(0, 1).toUpperCase()
+        )}
       </span>
       <div className="asset-copy">
         <strong>{asset.symbol || asset.name}</strong>
         <small>
-          {asset.contractAddress
-            ? `${asset.name} · ${shortAddress(asset.contractAddress)}`
-            : 'BNB Chain'}
+          {asset.contractAddress ? (
+            `${asset.name} · ${shortAddress(asset.contractAddress)}`
+          ) : (
+            <>
+              <ChainIcon chain={nativeChain ?? 'bsc'} size={12} />{' '}
+              {nativeChain === 'solana' ? 'Solana' : 'BNB Chain'}
+            </>
+          )}
         </small>
         {holders && <small className="asset-holders">{holders}</small>}
       </div>

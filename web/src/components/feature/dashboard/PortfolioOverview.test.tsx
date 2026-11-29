@@ -19,6 +19,7 @@ it('renders the holdings overview on the workspace', async () => {
     source: 'BSC_RPC',
     fetchedAt: '2026-10-28T08:00:00.000Z',
     bnbPriceUsd: null,
+    solPriceUsd: null,
     holdersSnapshot: null,
     failures: [],
     assets: [],

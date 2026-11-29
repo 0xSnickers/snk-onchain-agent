@@ -67,7 +67,10 @@ describe("Local API contract", () => {
   afterAll(async () => {
     await app.close();
   });
-  beforeEach(() => baw.run.mockReset());
+  beforeEach(() => {
+    baw.run.mockReset();
+    baw.run.mockResolvedValue({ status: "UNCONNECTED" });
+  });
   const call = () => request(app.getHttpServer());
   it("health includes a database check and envelope", async () => {
     const response = await call().get("/api/v1/health");
@@ -86,21 +89,28 @@ describe("Local API contract", () => {
     expect(
       (await call().get("/api/v1/health").set("Host", "evil.example")).status,
     ).toBe(403);
+    const mobileH5 = await call()
+      .get("/api/v1/health")
+      .set("Origin", "http://127.0.0.1:8081");
+    expect(mobileH5.status).toBe(200);
+    expect(mobileH5.headers["access-control-allow-origin"]).toBe(
+      "http://127.0.0.1:8081",
+    );
     expect(baw.run).not.toHaveBeenCalled();
   });
-  it("reports a delegated wallet and does not call the CLI", async () => {
+  it("reports the real CLI status without exposing credentials", async () => {
+    baw.run.mockResolvedValue({
+      status: "UNCONNECTED",
+      sessionToken: "secret",
+    });
     const response = await call().get("/api/v1/wallet/status");
-    expect(response.body.data).toEqual({ status: "DELEGATED", login: null });
-    expect(baw.run).not.toHaveBeenCalled();
+    expect(response.body.data).toEqual({ status: "UNCONNECTED", login: null });
+    expect(baw.run).toHaveBeenCalledWith("status");
   });
-  it("refuses sign-in and live balances", async () => {
-    const signin = await call().post("/api/v1/wallet/signin").send({});
+  it("keeps legacy live balances delegated", async () => {
     const overview = await call().get("/api/v1/wallet/overview");
-    expect(signin.status).toBe(409);
-    expect(signin.body.code).toBe("WALLET_DELEGATED");
     expect(overview.status).toBe(409);
     expect(overview.body.code).toBe("WALLET_DELEGATED");
-    expect(baw.run).not.toHaveBeenCalled();
   });
   it("exposes Agent launch contract and rejects non-BNB or unexpected query inputs", async () => {
     const response = await call().get(

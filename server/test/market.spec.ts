@@ -1,4 +1,6 @@
 import { DexscreenerProvider } from "../src/modules/market/dexscreener.provider";
+import { GmgnProvider } from "../src/modules/market/gmgn.provider";
+import { MarketService } from "../src/modules/market/market.service";
 import { NetworkService } from "../src/common/network.service";
 describe("MarketService", () => {
   const original = global.fetch;
@@ -40,5 +42,44 @@ describe("MarketService", () => {
           (await global.fetch(args[0] as string)).json(),
       } as unknown as NetworkService).search("BNB", "bsc"),
     ).rejects.toMatchObject({ code: "MARKET_UNAVAILABLE" });
+  });
+
+  it("validates kline from/to range and forwards 30s resolution and time window to GmgnProvider", async () => {
+    const klineMock = jest.fn().mockResolvedValue({
+      source: "GMGN",
+      chain: "bsc",
+      address: "0xa9f078f1d02b32a1ce5c5279ab6fbfc02b877777",
+      resolution: "30s",
+      fetchedAt: "2026-11-28T04:00:00.000Z",
+      candles: [],
+    });
+    const service = new MarketService(
+      {} as DexscreenerProvider,
+      { kline: klineMock } as unknown as GmgnProvider,
+    );
+
+    await expect(
+      service.kline(
+        "bsc",
+        "0xa9f078f1d02b32a1ce5c5279ab6fbfc02b877777",
+        "30s",
+        "1795835000",
+        "1795834000",
+      ),
+    ).rejects.toThrow("from timestamp must be earlier than to timestamp");
+
+    await service.kline(
+      "bsc",
+      "0xa9f078f1d02b32a1ce5c5279ab6fbfc02b877777",
+      "30s",
+      "1795830000",
+      "1795833600",
+    );
+    expect(klineMock).toHaveBeenCalledWith(
+      "bsc",
+      "0xa9f078f1d02b32a1ce5c5279ab6fbfc02b877777",
+      "30s",
+      { from: 1795830000, to: 1795833600 },
+    );
   });
 });
