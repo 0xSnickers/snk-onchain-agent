@@ -83,6 +83,24 @@
 - `mobile/` 目前未被跟踪。第一次 `git add mobile/` 必须出现在用户授权范围里，并确认不会带上 `mobile/.env`、`.expo/` 或忽略规则已排除的文件。`docs/agentTeam/` 同理。
 - 未经用户确认，不改正历史（rebase / amend 已推送提交、force-push）、不删除远程分支上的他人提交、不改 `origin/main`、`origin/test` 或 `origin/dev` 的历史，也不直推这三条长期分支。
 
+### 4.1 提交说明
+
+提交说明采用 Conventional Commits，格式为 `type(scope): 摘要`。不要再用无类型的一句话标题（例如 `Add mobile workbench...`）。
+
+- **type**（必填，小写）：`feat` 新能力，`fix` 修复，`docs` 文档，以及按需使用的 `refactor`、`test`、`chore`、`style`、`perf`。
+- **scope**（必填）：标明改动区域的短名，小写，例如 `web`、`mobile`、`server`、`contracts`、`docs`、`agentTeam`。也可更具体，如 `app`、`package`。
+- **摘要**：冒号后空一格，用一句说清做了什么；中英文均可；不用句号结尾；不写密钥、地址、RPC、配对码等敏感原文。
+- 需要补充原因或影响范围时，空一行再写正文；与本次范围无关的说明不要写进提交说明或 PR 描述。
+
+示例：
+
+```text
+feat(mobile): add H5 workbench on port 8081
+fix(app): remove default global settings assignment on error handling
+feat(package): 更新构建脚本以支持不同环境的API基础URL配置
+docs(agentTeam): document main/test/dev branch policy
+```
+
 ---
 
 ## 二、分支、版本与审核闸门
@@ -197,4 +215,4 @@ sequenceDiagram
 
 ## 总结
 
-本文是 git / GitHub / 环境管理的操作层，不替代三方产品审核，也不授予发布权。代理人不得在用户单独确认前 commit 或 push；「继续」或「已验收」都不等于授权提交。长期分支为 `main` / `test` / `dev`；功能短分支从 `dev` 拉出并 PR 合入 `dev`，再按用户授权经 `test` 晋升到 `main`。不把脏树直推这三条长期分支；合入它们的批准权归用户。本地 `.env` 永远不入库，执行开关默认关闭。与 `TEAM_WORKFLOW` 红线冲突时，以红线为准。
+本文是 git / GitHub / 环境管理的操作层，不替代三方产品审核，也不授予发布权。代理人不得在用户单独确认前 commit 或 push；「继续」或「已验收」都不等于授权提交。长期分支为 `main` / `test` / `dev`；功能短分支从 `dev` 拉出并 PR 合入 `dev`，再按用户授权经 `test` 晋升到 `main`。提交说明采用 `type(scope): 摘要`。不把脏树直推这三条长期分支；合入它们的批准权归用户。本地 `.env` 永远不入库，执行开关默认关闭。与 `TEAM_WORKFLOW` 红线冲突时，以红线为准。
