@@ -1,3 +1,12 @@
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import type { ActiveWatchChain, WatchActivityList, WatchedWalletEvent } from '@snk/contracts';
 import { OFFICIAL_SOLANA_USDT_MINT, USDT_ICON_ASSET } from '@/components/ui/UsdtIcon';
@@ -101,7 +110,16 @@ function makeActivityPage(
   };
 }
 
+const ACTIVITY_WAIT_OPTIONS = { timeout: 3000 };
+
 describe('WatchConsoleView P1 on-chain activity table', () => {
+  beforeAll(() => {
+    // Eagerly resolve React Native's lazy getter exports before the first test's waitFor clock starts,
+    // so cold Jest module loading of ScrollView/TextInput/Image does not exhaust the default 1000ms budget
+    // between listWallets and listWalletActivity on busy CI runners.
+    void [ActivityIndicator, Image, Pressable, ScrollView, Text, TextInput, View];
+  });
+
   beforeEach(() => {
     jest.restoreAllMocks();
     useWalletUiStore.setState({ activeChain: 'solana', toastMessage: null });
@@ -172,7 +190,10 @@ describe('WatchConsoleView P1 on-chain activity table', () => {
     );
 
     const screen = await renderWithProviders(<WatchConsoleView />);
-    await waitFor(() => expect(screen.getByTestId('watch-activity-list')).toBeTruthy());
+    await waitFor(
+      () => expect(screen.getByTestId('watch-activity-list')).toBeTruthy(),
+      ACTIVITY_WAIT_OPTIONS,
+    );
 
     // Mobile compact header: no Profit, Gas, MC, or Liq columns, and no horizontal scroll needed
     const header = screen.getByTestId('watch-activity-table-header');
@@ -286,7 +307,10 @@ describe('WatchConsoleView P1 on-chain activity table', () => {
     const copySpy = jest.spyOn(platform, 'copyText').mockResolvedValue(true);
 
     const screen = await renderWithProviders(<WatchConsoleView />);
-    await waitFor(() => expect(screen.getByTestId('watch-activity-list')).toBeTruthy());
+    await waitFor(
+      () => expect(screen.getByTestId('watch-activity-list')).toBeTruthy(),
+      ACTIVITY_WAIT_OPTIONS,
+    );
     expect(screen.getByTestId('watch-stat-feed-value').props.children).toBe('2+ 条');
 
     // Action keeps only the rightmost explorer link button
@@ -344,7 +368,10 @@ describe('WatchConsoleView P1 on-chain activity table', () => {
     );
 
     const screen = await renderWithProviders(<WatchConsoleView />);
-    await waitFor(() => expect(screen.getByTestId('watch-activity-list')).toBeTruthy());
+    await waitFor(
+      () => expect(screen.getByTestId('watch-activity-list')).toBeTruthy(),
+      ACTIVITY_WAIT_OPTIONS,
+    );
     expect(listActivitySpy).toHaveBeenCalledWith(SOL_WALLET.id, 'TRADE', undefined, today);
 
     await fireEvent.press(screen.getByTestId('watch-activity-date-prev'));
@@ -412,7 +439,7 @@ describe('WatchConsoleView P1 on-chain activity table', () => {
     );
 
     const screen = await renderWithProviders(<WatchConsoleView />);
-    await waitFor(() => expect(screen.getByText('SOLCAP')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('SOLCAP')).toBeTruthy(), ACTIVITY_WAIT_OPTIONS);
     expect(listWalletActivitySpy).toHaveBeenCalledWith(SOL_WALLET.id, 'TRADE', undefined, today);
     expect(
       within(screen.getByTestId('watch-activity-kol-scope')).getByText(SOL_WALLET.label),
@@ -464,7 +491,10 @@ describe('WatchConsoleView P1 on-chain activity table', () => {
       );
 
     const screen = await renderWithProviders(<WatchConsoleView />);
-    await waitFor(() => expect(screen.getByTestId('watch-activity-list')).toBeTruthy());
+    await waitFor(
+      () => expect(screen.getByTestId('watch-activity-list')).toBeTruthy(),
+      ACTIVITY_WAIT_OPTIONS,
+    );
     expect(screen.queryByTestId('watch-activity-collecting')).toBeNull();
     expect(screen.queryByTestId('watch-activity-empty')).toBeNull();
     expect(screen.getByTestId('watch-stat-feed-value').props.children).toBe('采集中');
@@ -490,7 +520,10 @@ describe('WatchConsoleView P1 on-chain activity table', () => {
       );
 
     const screen = await renderWithProviders(<WatchConsoleView />);
-    await waitFor(() => expect(screen.getByTestId('watch-activity-error')).toBeTruthy());
+    await waitFor(
+      () => expect(screen.getByTestId('watch-activity-error')).toBeTruthy(),
+      ACTIVITY_WAIT_OPTIONS,
+    );
 
     expect(screen.getByText('WATCH_RPC_UNSET')).toBeTruthy();
     expect(screen.getByText(/RPC UNSET：/)).toBeTruthy();
@@ -532,7 +565,10 @@ describe('WatchConsoleView P1 on-chain activity table', () => {
     );
 
     const screen = await renderWithProviders(<WatchConsoleView />);
-    await waitFor(() => expect(screen.getByTestId('watch-activity-warning')).toBeTruthy());
+    await waitFor(
+      () => expect(screen.getByTestId('watch-activity-warning')).toBeTruthy(),
+      ACTIVITY_WAIT_OPTIONS,
+    );
     expect(screen.getByTestId('watch-activity-row-ev-cached-429')).toBeTruthy();
     expect(screen.getByText('SOLCAP')).toBeTruthy();
   });
@@ -561,7 +597,10 @@ describe('WatchConsoleView P1 on-chain activity table', () => {
 
     const today = getTodayShanghaiDate();
     const screen = await renderWithProviders(<WatchConsoleView />);
-    await waitFor(() => expect(screen.getByTestId('watch-activity-list')).toBeTruthy());
+    await waitFor(
+      () => expect(screen.getByTestId('watch-activity-list')).toBeTruthy(),
+      ACTIVITY_WAIT_OPTIONS,
+    );
     expect(listWalletActivitySpy).toHaveBeenCalledWith(SOL_WALLET.id, 'TRADE', undefined, today);
 
     await act(async () => {
@@ -624,7 +663,10 @@ describe('WatchConsoleView P1 on-chain activity table', () => {
     );
 
     const screen = await renderWithProviders(<WatchConsoleView />);
-    await waitFor(() => expect(screen.getByTestId('watch-activity-list')).toBeTruthy());
+    await waitFor(
+      () => expect(screen.getByTestId('watch-activity-list')).toBeTruthy(),
+      ACTIVITY_WAIT_OPTIONS,
+    );
 
     expect(
       within(screen.getByTestId('watch-activity-row-evt-solcap')).getByText('$356.19'),
@@ -668,10 +710,12 @@ describe('WatchConsoleView P1 on-chain activity table', () => {
     );
 
     const screen = await renderWithProviders(<WatchConsoleView />);
-    await waitFor(() =>
-      expect(
-        screen.getByTestId('watch-activity-avatar-evt-usdt-official-usdt-img').props.source,
-      ).toBe(USDT_ICON_ASSET),
+    await waitFor(
+      () =>
+        expect(
+          screen.getByTestId('watch-activity-avatar-evt-usdt-official-usdt-img').props.source,
+        ).toBe(USDT_ICON_ASSET),
+      ACTIVITY_WAIT_OPTIONS,
     );
     expect(screen.queryByTestId('watch-activity-avatar-evt-usdt-fallback')).toBeNull();
   });
