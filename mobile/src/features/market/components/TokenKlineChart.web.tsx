@@ -6,6 +6,7 @@ import type { ChartController } from '@snk-tradingview-lib/core';
 import type { DatafeedBar } from '@snk-tradingview-lib/datafeed';
 import { TradingViewChart } from '@snk-tradingview-lib/react';
 import { MaterialSymbol } from '@/components/ui/MaterialSymbol';
+import { publicAssetPath } from '@/config/publicPath';
 import { getErrorMessage } from '@/core/http/apiError';
 import { useAppTheme } from '@/theme/useAppTheme';
 import {
@@ -50,7 +51,7 @@ interface TvActiveChartApi {
   };
 }
 
-const TV_LIBRARY_PATH = '/tradingview/charting_library/';
+const TV_LIBRARY_PATH = publicAssetPath('/tradingview/charting_library/');
 
 export function TokenKlineChart({
   chain,

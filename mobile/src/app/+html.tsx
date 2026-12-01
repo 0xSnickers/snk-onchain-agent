@@ -1,5 +1,6 @@
 import { ScrollViewStyleReset, useServerDocumentContext } from 'expo-router/html';
 import type { PropsWithChildren } from 'react';
+import { publicAssetPath } from '@/config/publicPath';
 
 export default function RootHtml({ children }: PropsWithChildren) {
   const { headNodes, bodyNodes, htmlAttributes, bodyAttributes } = useServerDocumentContext();
@@ -12,7 +13,7 @@ export default function RootHtml({ children }: PropsWithChildren) {
           name="viewport"
           content="width=device-width, initial-scale=1, viewport-fit=cover"
         />
-        <link rel="stylesheet" href="/fonts/fonts.css" />
+        <link rel="stylesheet" href={publicAssetPath('/fonts/fonts.css')} />
         <ScrollViewStyleReset />
         <style
           dangerouslySetInnerHTML={{
