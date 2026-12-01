@@ -1,0 +1,21 @@
+# Build context is the repo root for deploy/Dockerfile.*
+**/.git
+**/.agents
+**/node_modules
+**/dist
+**/coverage
+**/.expo
+**/.turbo
+**/*.tsbuildinfo
+**/.DS_Store
+logs
+docs/briefs
+docs/review
+data
+output
+**/.env
+**/.env.*
+!**/.env.example
+**/market.js
+**/market.js.map
+**/*.map

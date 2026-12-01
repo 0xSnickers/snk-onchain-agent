@@ -5,6 +5,7 @@ datasource db {
   provider = "postgresql"
   url = env("DATABASE_URL")
 }
+// Retired observation tables are retained for historical data only. No runtime module uses them.
 model Kol {
   id String @id @default(uuid())
   handle String @unique
@@ -301,4 +302,92 @@ model CandidateOutbox {
   updatedAt DateTime @updatedAt
   @@unique([candidateId, kind, walletScope])
   @@index([executorId, status, createdAt])
+}
+
+model WatchedWallet {
+  id String @id @default(uuid()) @db.Uuid
+  chain String
+  address String
+  addressNormalized String
+  label String?
+  note String?
+  avatarUrl String?
+  twitterUsername String?
+  twitterName String?
+  profileFetchedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  events WatchedWalletEvent[]
+  collectionJob WatchCollectionJob?
+  dayJobs WatchDayJob[]
+  @@unique([chain, addressNormalized])
+  @@index([chain, createdAt])
+}
+
+
+model WatchedWalletEvent {
+  id String @id @default(uuid()) @db.Uuid
+  walletId String @db.Uuid
+  wallet WatchedWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  chain String
+  txHash String
+  logIndex String
+  blockTime DateTime @db.Timestamptz(3)
+  direction String
+  tokenAddress String
+  tokenSymbol String?
+  tokenName String?
+  imageUrl String?
+  amountRaw String?
+  amountUi String?
+  valueUsd String?
+  tradeId String?
+  tradeAmountUi String?
+  quoteTokenAddress String?
+  quoteTokenSymbol String?
+  quoteAmountUi String?
+  priceQuote String?
+  metadataSource String?
+  metadataFetchedAt DateTime? @db.Timestamptz(3)
+  metadataErrorCode String?
+  counterparty String?
+  source String
+  fetchedAt DateTime @db.Timestamptz(3)
+  @@unique([walletId, chain, txHash, logIndex])
+  @@index([chain, blockTime, id])
+  @@index([walletId, blockTime, id])
+}
+
+model WatchCollectionJob {
+  walletId String @id @db.Uuid
+  wallet WatchedWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  cursor Json @default("{}")
+  attempts Int @default(0)
+  nextRunAt DateTime @default(now()) @db.Timestamptz(3)
+  lockedUntil DateTime? @db.Timestamptz(3)
+  leaseToken String? @db.Uuid
+  lastAttemptAt DateTime? @db.Timestamptz(3)
+  lastSuccessAt DateTime? @db.Timestamptz(3)
+  errorCode String?
+  @@index([nextRunAt])
+}
+
+model WatchDayJob {
+  walletId String @db.Uuid
+  wallet WatchedWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  date String @db.VarChar(10)
+  fromTime DateTime @db.Timestamptz(3)
+  toTime DateTime @db.Timestamptz(3)
+  cursor Json @default("{}")
+  complete Boolean @default(false)
+  coveredThrough DateTime? @db.Timestamptz(3)
+  attempts Int @default(0)
+  nextRunAt DateTime @default(now()) @db.Timestamptz(3)
+  lockedUntil DateTime? @db.Timestamptz(3)
+  leaseToken String? @db.Uuid
+  lastAttemptAt DateTime? @db.Timestamptz(3)
+  lastSuccessAt DateTime? @db.Timestamptz(3)
+  errorCode String?
+  @@id([walletId, date])
+  @@index([nextRunAt])
 }

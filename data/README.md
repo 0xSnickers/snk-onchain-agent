@@ -24,7 +24,7 @@ npm run import:baw-mints
 - `AgentRun` / `AgentAction`（带 `txHash`，trigger=`WEBHOOK`）
 - `WalletActivity`（`type=MINT`，按 walletScope+chain+tx 去重）
 
-可在工作台 [Mint 监控](http://127.0.0.1:5173/mint) 与 [Activity](http://127.0.0.1:5173/activity) 查看。
+可在移动工作台 [Activity](http://127.0.0.1:8081/activity) 查看。
 
 ## 多钱包委托
 

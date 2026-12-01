@@ -101,11 +101,17 @@ try {
   const previousNodeEnv=process.env.NODE_ENV; process.env.NODE_ENV='test';
   let app;
   try {
-    const module=await Test.createTestingModule({imports:[AppModule]}).overrideProvider(PrismaService).useValue(db).overrideProvider(BawService).useValue({run:()=>{throw new Error('Wallet CLI must never be called');}}).compile();
+    const module=await Test.createTestingModule({imports:[AppModule]}).overrideProvider(PrismaService).useValue(db).overrideProvider(BawService).useValue({run:async command=>{if(command==='status') return {status:'UNCONNECTED'}; throw new Error('Only mocked unconnected status is allowed');}}).compile();
     app=module.createNestApplication({logger:false}); setupApp(app); await app.listen(0,'127.0.0.1');
     const base=`http://127.0.0.1:${app.getHttpServer().address().port}/api/v1`;
     const get=async path=>{const response=await fetch(base+path); return {status:response.status,body:await response.json()};};
-    const identity=await get('/wallet/identity?walletScope='+scope(2)); assert.equal(identity.body.data.scope,scope(2));
+    // Imported/delegated scopes never substitute for a connected CLI identity.
+    for(const path of ['/wallet/identity?walletScope='+scope(2),'/wallet/holdings']) {
+      const disconnected=await get(path);
+      assert.equal(disconnected.status,409);
+      assert.equal(disconnected.body.code,'WALLET_NOT_CONNECTED');
+      assert.equal(disconnected.body.data,null);
+    }
     const runs=await get('/agent/runs?walletScope='+scope(2)); assert.ok(runs.body.data.items.some(r=>r.id===buyClaim.runId)); assert.ok(!runs.body.data.items.some(r=>r.id===claimed.runId));
     assert.equal((await get('/agent/runs/'+claimed.runId+'?walletScope='+scope(2))).status,404);
     assert.equal((await get('/wallet/identity?walletScope=bad')).status,400);

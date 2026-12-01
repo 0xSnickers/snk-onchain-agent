@@ -24,4 +24,5 @@ console.log('PASS: health, PostgreSQL CRUD/upsert, validation, origin protection
 
 await import("./agent-smoke.mjs");
 await import('./market-social-smoke.mjs');
+await import('./market-smoke.mjs');
 await import('./delegation-smoke.mjs');

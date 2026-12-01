@@ -1,0 +1,28 @@
+import { StyleSheet } from 'react-native';
+
+export const radarTabStyles = StyleSheet.create({
+  cardStack: { gap: 10 },
+  card: { padding: 13, gap: 9 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  leftRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  idSquare: { minWidth: 28, height: 28, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  idText: { fontSize: 11, fontWeight: '700' },
+  badge: { paddingHorizontal: 6, paddingVertical: 2.5 },
+  badgeText: { fontSize: 10, fontWeight: '600' },
+  addrTitle: { fontSize: 13, fontWeight: '700' },
+  fullAddr: { fontSize: 10.5, lineHeight: 15 },
+  metricsBox: { flexDirection: 'row', paddingHorizontal: 9, paddingVertical: 7, gap: 8 },
+  metricCell: { flex: 1, gap: 2 },
+  metricLabel: { fontSize: 9.5, fontWeight: '600' },
+  metricVal: { fontSize: 12, fontWeight: '700' },
+  eventStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 9, paddingVertical: 6, gap: 8 },
+  footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 2 },
+  subtitle: { fontSize: 11 },
+  cardBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 11, paddingVertical: 6 },
+  cardBtnText: { fontSize: 11, fontWeight: '600' },
+  manageLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10 },
+  failClosedStrip: { flexDirection: 'row', alignItems: 'center', gap: 7, padding: 10, borderWidth: 1 },
+  failClosedText: { flex: 1, fontSize: 11, lineHeight: 16 },
+  inlineConnectBtn: { paddingHorizontal: 8, paddingVertical: 4 },
+  inlineConnectText: { fontSize: 10.5, fontWeight: '700' },
+});
