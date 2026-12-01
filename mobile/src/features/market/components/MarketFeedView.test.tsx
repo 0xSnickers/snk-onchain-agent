@@ -1,3 +1,4 @@
+import { StyleSheet } from 'react-native';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { OFFICIAL_BSC_USDT_ADDRESS, USDT_ICON_ASSET } from '@/components/ui/UsdtIcon';
@@ -119,6 +120,32 @@ describe('MarketFeedView', () => {
     await fireEvent.press(screen.getByTestId('market-smart-money-pill'));
     expect(router.push).toHaveBeenCalledWith('/watch');
     expect(router.push).not.toHaveBeenCalledWith('/radar');
+  });
+
+  it('keeps the category pill rail from filling leftover vertical space', async () => {
+    jest.spyOn(marketApi, 'trendingTokens').mockResolvedValue({
+      source: 'GMGN',
+      chain: 'bsc',
+      interval: '1h',
+      fetchedAt: '2026-11-30T00:00:00Z',
+      tokens: [],
+    });
+
+    const screen = await renderWithProviders(<MarketFeedView />);
+    await waitFor(() => expect(screen.getByTestId('market-pill-rail')).toBeTruthy());
+    const rail = screen.getByTestId('market-pill-rail');
+    const railStyle = StyleSheet.flatten(rail.props.style);
+    const railContentStyle = StyleSheet.flatten(rail.props.contentContainerStyle);
+    expect(railStyle.flexGrow).toBe(0);
+    expect(railStyle.flexShrink).toBe(0);
+    expect(railContentStyle.alignItems).toBe('center');
+    expect(railContentStyle.flexGrow).toBe(0);
+
+    const radarPill = screen.getByTestId('market-smart-money-pill');
+    const pillStyle = StyleSheet.flatten(radarPill.props.style);
+    expect(pillStyle.alignSelf).toBe('center');
+    expect(pillStyle.flexGrow).not.toBe(1);
+    expect(screen.getByText('钱包追踪')).toBeTruthy();
   });
 
   it('passes tokenAddress and chain to MarketTokenCard TokenAvatar so official USDT uses bundled Tether icon', async () => {
