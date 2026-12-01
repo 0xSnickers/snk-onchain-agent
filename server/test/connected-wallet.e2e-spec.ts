@@ -65,8 +65,14 @@ describe("workbench current wallet HTTP source", () => {
   const db = {
     executorSession: { findFirst: jest.fn().mockResolvedValue({ id: "w1" }) },
   };
+  let originalBscRpcUrl: string | undefined;
+  let originalSolanaRpcUrl: string | undefined;
   let now = Date.now();
   beforeAll(async () => {
+    originalBscRpcUrl = process.env.BSC_RPC_URL;
+    originalSolanaRpcUrl = process.env.SOLANA_RPC_URL;
+    process.env.BSC_RPC_URL = "https://fixture.example/rpc";
+    process.env.SOLANA_RPC_URL = "https://fixture.example/rpc";
     const module = await Test.createTestingModule({ imports: [WalletModule] })
       .overrideProvider(BawService)
       .useValue({ run })
@@ -80,7 +86,14 @@ describe("workbench current wallet HTTP source", () => {
     await app.init();
   });
   afterAll(async () => {
-    await app.close();
+    try {
+      await app?.close();
+    } finally {
+      if (originalBscRpcUrl === undefined) delete process.env.BSC_RPC_URL;
+      else process.env.BSC_RPC_URL = originalBscRpcUrl;
+      if (originalSolanaRpcUrl === undefined) delete process.env.SOLANA_RPC_URL;
+      else process.env.SOLANA_RPC_URL = originalSolanaRpcUrl;
+    }
   });
   beforeEach(() => {
     jest.clearAllMocks();
