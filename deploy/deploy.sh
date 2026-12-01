@@ -11,6 +11,10 @@ IMAGE_TAG="${IMAGE_TAG:-local}"
 GATEWAY_NGINX_CONF="${GATEWAY_NGINX_CONF:-/home/josen/snk-mark-six/nginx.conf}"
 GATEWAY_CONTAINER="${GATEWAY_CONTAINER:-snk-mark-six-gateway-1}"
 STAGE_ROOT="${STAGE_ROOT:-/tmp/snk-onchain-agent-tvlib}"
+# Durable testhost env (not the ephemeral Actions runner workdir).
+# Used to reuse an already-initialized Postgres password.
+EXISTING_ENV_FILE="${EXISTING_ENV_FILE:-/home/josen/0xSnickers/snk-onchain-agent/deploy/.env}"
+PG_VOLUME_NAME="${PG_VOLUME_NAME:-snk-onchain-agent_snk_onchain_pg}"
 
 cd "$REPO"
 
@@ -54,14 +58,93 @@ stage_tvlib() {
 }
 
 umask 077
+
+pg_volume_exists() {
+  docker volume inspect "$PG_VOLUME_NAME" >/dev/null 2>&1
+}
+
+env_has_placeholder_password() {
+  grep -q "POSTGRES_PASSWORD=change-me" "$1"
+}
+
+# Copy only database credential keys from a pre-existing env into a target env.
+# Keeps newer non-secret deploy settings on the target. Does not print values.
+copy_db_credentials() {
+  local src="$1"
+  local dest="$2"
+  python3 - "$src" "$dest" <<'END_COPY_DB_PY'
+from pathlib import Path
+import sys
+
+src, dest = Path(sys.argv[1]), Path(sys.argv[2])
+keys = ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB", "DATABASE_URL")
+
+def parse(path):
+    data = {}
+    for line in path.read_text().splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or "=" not in s:
+            continue
+        k, v = s.split("=", 1)
+        data[k.strip()] = v
+    return data
+
+source = parse(src)
+missing = [k for k in keys if k not in source or not source[k] or source[k] == "change-me"]
+if missing:
+    sys.exit("source env is missing reusable database credentials")
+
+lines = []
+replaced = set()
+for raw in dest.read_text().splitlines(True):
+    core = raw[:-1] if raw.endswith("\n") else raw
+    nl = "\n" if raw.endswith("\n") else ""
+    if core.endswith("\r"):
+        core, nl = core[:-1], "\r\n"
+    stripped = core.strip()
+    if stripped and not stripped.startswith("#") and "=" in stripped:
+        k = stripped.split("=", 1)[0].strip()
+        if k in keys:
+            lines.append(f"{k}={source[k]}{nl}")
+            replaced.add(k)
+            continue
+    lines.append(raw)
+
+missing_lines = [k for k in keys if k not in replaced]
+if missing_lines:
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
+    for k in missing_lines:
+        lines.append(f"{k}={source[k]}\n")
+
+dest.write_text("".join(lines))
+END_COPY_DB_PY
+}
+
 if [[ ! -f "$ENV_FILE" ]]; then
   if [[ ! -f "$ENV_EXAMPLE" ]]; then
     echo "missing $ENV_EXAMPLE" >&2
     exit 1
   fi
   cp "$ENV_EXAMPLE" "$ENV_FILE"
-  password="$(openssl rand -base64 24 | tr -d "/+\\n" | head -c 32)"
-  python3 - "$ENV_FILE" "$password" <<'END_ENV_PY'
+  chmod 600 "$ENV_FILE"
+  reused=0
+  if [[ -f "$EXISTING_ENV_FILE" ]] \
+     && [[ "$(realpath "$EXISTING_ENV_FILE")" != "$(realpath "$ENV_FILE")" ]] \
+     && ! env_has_placeholder_password "$EXISTING_ENV_FILE"; then
+    if copy_db_credentials "$EXISTING_ENV_FILE" "$ENV_FILE"; then
+      echo "created $ENV_FILE (mode 600); reused existing testhost database credentials from $EXISTING_ENV_FILE"
+      reused=1
+    fi
+  fi
+  if [[ "$reused" -eq 0 ]]; then
+    if pg_volume_exists; then
+      echo "refusing to generate a new database password: volume $PG_VOLUME_NAME already exists, but no reusable testhost env was found at $EXISTING_ENV_FILE" >&2
+      rm -f "$ENV_FILE"
+      exit 1
+    fi
+    password="$(openssl rand -base64 24 | tr -d "/+\\n" | head -c 32)"
+    python3 - "$ENV_FILE" "$password" <<'END_ENV_PY'
 from pathlib import Path
 import sys
 path, password = Path(sys.argv[1]), sys.argv[2]
@@ -74,11 +157,11 @@ if old not in text:
 text = text.replace(old, new, 1)
 path.write_text(text)
 END_ENV_PY
-  chmod 600 "$ENV_FILE"
-  echo "created $ENV_FILE (mode 600) with a generated database password"
+    echo "created $ENV_FILE (mode 600) with a generated database password"
+  fi
 else
   chmod 600 "$ENV_FILE" || true
-  if grep -q "POSTGRES_PASSWORD=change-me" "$ENV_FILE"; then
+  if env_has_placeholder_password "$ENV_FILE"; then
     echo "refusing to start: $ENV_FILE still has the example database password" >&2
     exit 1
   fi
