@@ -16,4 +16,3 @@ output/
 
 # Licensed TradingView Charting Library assets (synced locally via @snk-tradingview-lib/cli)
 mobile/public/tradingview/
-web/public/tradingview/

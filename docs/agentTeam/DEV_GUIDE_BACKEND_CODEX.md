@@ -22,7 +22,7 @@
 
 | 可以改 | 不可以改 |
 |---|---|
-| `server/src/**`、`server/test/**`、`server/prisma/**`（含新迁移） | `web/**`、`mobile/**` |
+| `server/src/**`、`server/test/**`、`server/prisma/**`（含新迁移） | `mobile/**` |
 | `packages/contracts/**`（唯一维护方） | `.env`、`.env.example`（brief 明确授权除外） |
 | `scripts/**`、`docs/API_CONTRACT.md`、必要时 `README.md` | `docs/review/**`、已发布的迁移文件 |
 | 本切片 dated 目录下的 notes / progress / report | `server/src/modules/watch/**` 等 brief 标注的并行区域 |

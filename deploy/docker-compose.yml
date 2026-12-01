@@ -1,0 +1,89 @@
+name: snk-onchain-agent
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - snk_onchain_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks:
+      - internal
+
+  api:
+    image: snk-onchain-agent-api:${IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APP_BIND: "0.0.0.0"
+      AGENT_EXECUTION_ENABLED: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:9010/api/v1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    networks:
+      - internal
+
+  frontend:
+    image: snk-onchain-agent-frontend:${IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.frontend
+      additional_contexts:
+        tvlib: ${TVLIB_CONTEXT:-./vendor/snk-tradingview-lib}
+      args:
+        EXPO_BASE_URL: ${EXPO_BASE_URL:-/snk-onchain-agent}
+        EXPO_PUBLIC_BASE_URL: ${EXPO_PUBLIC_BASE_URL:-/snk-onchain-agent}
+        EXPO_PUBLIC_APP_ENV: ${EXPO_PUBLIC_APP_ENV:-test}
+        EXPO_PUBLIC_API_BASE_URL: ${EXPO_PUBLIC_API_BASE_URL:-/snk-onchain-agent/api/v1}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS -o /dev/null http://127.0.0.1/snk-onchain-agent/ || exit 1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      internal: {}
+      ingress:
+        aliases:
+          - onchain-agent-frontend-internal
+
+networks:
+  internal:
+    driver: bridge
+  ingress:
+    name: snk-ingress
+    external: true
+
+volumes:
+  snk_onchain_pg:

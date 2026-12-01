@@ -2,7 +2,7 @@
 
 ## 简介
 
-本目录存放 Agent 开发团队的工作与岗位规范，是切片派发、开发、审核与提交时的规范入口。
+本目录存放 Agent 开发团队的工作与岗位规范，是切片派发、开发、审核、提交与部署时的规范入口。当前唯一前端是 `mobile/`；`web/` Vite 工作台已于 2026-11-29 删除。本机开发入口为 `127.0.0.1:8081`，预发 / 生产公开入口为 `/snk-onchain-agent/`，API 为 `/snk-onchain-agent/api/v1/`。
 
 ## 一、工作规范
 
@@ -16,13 +16,18 @@
 
 做前端的人（默认 agy，代班时 Grok）遵守 [`DEV_GUIDE_FRONTEND_AGY.md`](./DEV_GUIDE_FRONTEND_AGY.md)；做后端的人（默认 Codex，代班时 Grok）遵守 [`DEV_GUIDE_BACKEND_CODEX.md`](./DEV_GUIDE_BACKEND_CODEX.md)。代班切片清单见 [`fallback-log.md`](./fallback-log.md)，由 Grok 登记、原执行者补审。
 
+## 四、部署规范
+
+远程测试（预生产）与未来生产、以及下一步 CI/CD 的范围，见 [`DEPLOY.md`](./DEPLOY.md)。提交与分支晋升仍以 [`GITHUB.md`](./GITHUB.md) 为准。
+
 | 文档 | 谁必须读 | 内容 |
 |---|---|---|
 | [TEAM_WORKFLOW.md](./TEAM_WORKFLOW.md) | 所有人 | 角色、brief、派发、三方交叉 review、红线、额度不足代班机制 |
 | [GITHUB.md](./GITHUB.md) | 所有人 | 代码提交、GitHub Review、分支与版本控制、环境管理 |
-| [DEV_GUIDE_FRONTEND_AGY.md](./DEV_GUIDE_FRONTEND_AGY.md) | 做前端的人（默认 agy，代班时 Grok） | `web/`、`mobile/` 开发规范 |
+| [DEV_GUIDE_FRONTEND_AGY.md](./DEV_GUIDE_FRONTEND_AGY.md) | 做前端的人（默认 agy，代班时 Grok） | `mobile/` 开发规范 |
 | [DEV_GUIDE_BACKEND_CODEX.md](./DEV_GUIDE_BACKEND_CODEX.md) | 做后端的人（默认 Codex，代班时 Grok） | `server/`、contracts、数据库开发规范 |
 | [fallback-log.md](./fallback-log.md) | Grok 登记，原执行者补审 | 代班切片清单 |
+| [DEPLOY.md](./DEPLOY.md) | 所有人（部署与 CI/CD 时必读） | 预发 / 生产拓扑、测试机、发布与 CI/CD 范围 |
 
 ```mermaid
 sequenceDiagram
@@ -39,4 +44,4 @@ sequenceDiagram
 
 ## 总结
 
-本目录是团队规范入口。做切片时先按 `TEAM_WORKFLOW.md` 写 brief 并组织审核，开发按对应岗位规范执行，提交与发布按 `GITHUB.md`。规范按岗位生效，不按人。
+本目录是团队规范入口。做切片时先按 `TEAM_WORKFLOW.md` 写 brief 并组织审核，开发按对应岗位规范执行，提交与分支晋升按 `GITHUB.md`，远程部署与 CI/CD 按 `DEPLOY.md`。规范按岗位生效，不按人。

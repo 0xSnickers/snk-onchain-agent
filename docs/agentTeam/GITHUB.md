@@ -34,9 +34,9 @@
 - 默认分支是 `main`；`origin/HEAD` 指向 `origin/main`。
 - 长期分支约定为 `main`（已发布）、`test`（待发布验证）、`dev`（开发集成），一律小写，与现有 `main` 一致。截至 2026-11-29（Asia/Shanghai）远程起初只有 `main`，以及历史上留下的短生命周期 `cursor/*` 分支；`dev` 与 `test` 从当时的 `main` 创建后，即按本文管理。不得把尚未创建的分支写成「已经在用」。
 - 历史上有过经 Pull Request 合入 `main` 的提交（提交说明中带 `#1` 至 `#4`）。本仓库**没有**在跑的完整 GitFlow，也**没有**已配置的 GitHub environments。
-- 截至 2026-11-29（Asia/Shanghai）：仓库内**不存在** `.github/` 目录，因此没有已入库的 GitHub Actions、environments、CODEOWNERS 或分支保护配置文件。Git 标签为空。这些若以后添加，须用户单独授权，并受下文约束。
+- 截至 2026-11-29（Asia/Shanghai）：工作区已有尚未跟踪的 `.github/workflows/ci.yml` 与 `cd.yml`（见 [`DEPLOY.md`](./DEPLOY.md)），但尚未提交入库。仓库里仍没有 GitHub environments、CODEOWNERS 或分支保护配置文件。Git 标签为空。分支保护与「CI 必过才能合并」须用户另行授权后再启用。
 - `mobile/` 与 `docs/agentTeam/` 在 `main` 上当前未被 Git 跟踪。二者若首次纳入版本库，必须是有意为之，并写进当次提交的授权范围。
-- 本机存在 `server/.env`、`web/.env`、`mobile/.env`，只用于开发机，**永远不得提交**。
+- 本机存在 `server/.env`、`mobile/.env`，只用于开发机，**永远不得提交**。
 
 ### 2.2 约定
 
@@ -176,16 +176,16 @@ sequenceDiagram
 
 ### 7.1 本地环境
 
-- 本地 `.env` 只存在于开发机。入库只提交 `server/.env.example`、`web/.env.example`、`mobile/.env.example`（以及日后经授权新增的 example）。
+- 本地 `.env` 只存在于开发机。入库只提交 `server/.env.example`、`mobile/.env.example`（以及日后经授权新增的 example）。
 - 示例文件只放键名与无害默认值；真实密钥、token、RPC、代理、配对码不得写入 example，也不得从本机 `.env` 复制进仓库。
 - `AGENT_EXECUTION_ENABLED` 默认保持关闭。打开实盘或运行 `server/scripts/market-live-swap-execution.mjs`，必须用户单独授权；不得把开启状态提交进仓库，不得把该授权写进默认检查。
-- 本机服务端口：后端 API `127.0.0.1:9010`，Expo / 移动 H5 `127.0.0.1:8081`。Web 工作台默认 `127.0.0.1:5173`；改后端端口必须同步前端代理，且只改本地配置，不把本机私有值提交上去。
+- 本机服务端口：后端 API `127.0.0.1:9010`，Expo / 移动 H5 `127.0.0.1:8081`。改后端端口必须同步移动端 `EXPO_PUBLIC_API_BASE_URL`，且只改本地配置，不把本机私有值提交上去。
 - PostgreSQL 由根目录 `docker-compose.yml` 提供本机 loopback 开发库（当前映射 `127.0.0.1:55432`，数据在 Docker volume 中）。compose 里的本地开发口令只用于这台开发机的 loopback 容器，远程部署或 CI 必须使用独立凭证，不得沿用、不得改成真实生产口令后再提交。
 - 不把钱包桥接暴露公网；不在文档或日志中打印 `.env` 值。
 
-### 7.2 以后若增加 CI
+### 7.2 CI（工作区清单）
 
-当前没有 GitHub Actions。一旦添加，必须同时遵守：
+工作区已有尚未跟踪的 `.github/workflows/ci.yml` 与 `cd.yml`，以及 `deploy/` 清单；详情与当前范围见 [`DEPLOY.md`](./DEPLOY.md)。这些文件尚未提交，也不等于已经在远程仓库启用。一旦启用，必须同时遵守：
 
 - CI 不得使用生产 / 主网密钥，不得读取开发机 `.env`。
 - CI 中 `AGENT_EXECUTION_ENABLED` 保持关闭；不得在 CI 里运行 `server/scripts/market-live-swap-execution.mjs` 或任何真实写链脚本。
@@ -199,9 +199,8 @@ sequenceDiagram
 在用户授权的提交或 PR 之前，对应岗位必须**真实跑过**检查，并把命令与结果写进该切片 report；不得把「没跑」写成「通过」。
 
 - 后端：`npm --prefix server run typecheck`、`lint`、完整 `test`、`build`；涉及运行时 / 数据库行为时，在服务启动后跑 `npm run smoke`。
-- 前端 Web：`npm --prefix web run lint`、`typecheck`、`test`、`build`（或 `npm --prefix web run check`）。
-- 前端 Mobile（范围内含 `mobile/` 时）：`npm --prefix mobile run lint`、`typecheck`、`test -- --watchAll=false`，以及该端规范要求的构建检查。
-- 范围同时覆盖多端时，跑根目录 `npm run check`，以当时仓库里的 `scripts/check-all.sh` 为准。脚本未覆盖的岗位（例如 `mobile/` 尚未纳入该脚本时），须按上面的岗位命令补跑。根目录检查若因范围外原因失败，须写明，不得隐瞒，也不得为「全绿」去改范围外代码。
+- 前端（`mobile/`）：`npm --prefix mobile run lint`、`typecheck`、`test -- --watchAll=false`，以及该端规范要求的构建检查（或 `npm --prefix mobile run check`）。
+- 范围同时覆盖多端时，跑根目录 `npm run check`，以当时仓库里的 `scripts/check-all.sh` 为准。根目录检查若因范围外原因失败，须写明，不得隐瞒，也不得为「全绿」去改范围外代码。
 - **不要把预览或 health 的 HTTP 200 当成检查通过**，更不能当成验收或已部署的证据。
 
 ---
@@ -215,4 +214,4 @@ sequenceDiagram
 
 ## 总结
 
-本文是 git / GitHub / 环境管理的操作层，不替代三方产品审核，也不授予发布权。代理人不得在用户单独确认前 commit 或 push；「继续」或「已验收」都不等于授权提交。长期分支为 `main` / `test` / `dev`；功能短分支从 `dev` 拉出并 PR 合入 `dev`，再按用户授权经 `test` 晋升到 `main`。提交说明采用 `type(scope): 摘要`。不把脏树直推这三条长期分支；合入它们的批准权归用户。本地 `.env` 永远不入库，执行开关默认关闭。与 `TEAM_WORKFLOW` 红线冲突时，以红线为准。
+本文是 git / GitHub / 环境管理的操作层，不替代三方产品审核，也不授予发布权。代理人不得在用户单独确认前 commit 或 push；「继续」或「已验收」都不等于授权提交。长期分支为 `main` / `test` / `dev`；功能短分支从 `dev` 拉出并 PR 合入 `dev`，再按用户授权经 `test` 晋升到 `main`。提交说明采用 `type(scope): 摘要`。不把脏树直推这三条长期分支；合入它们的批准权归用户。本地 `.env` 永远不入库，执行开关默认关闭。远程测试（预生产）与未来生产、以及 CI/CD 清单见 `DEPLOY.md`（`.github/workflows/ci.yml` / `cd.yml` 与 `deploy/`）。与 `TEAM_WORKFLOW` 红线冲突时，以红线为准。

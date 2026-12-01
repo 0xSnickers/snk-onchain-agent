@@ -1,9 +1,9 @@
 # SNK Onchain Agent
 
-先读 README、docs/API_CONTRACT.md 和 docs/IMPLEMENTATION_PLAN.md。参考架构来源：用户指定的 admin-system-template。
+先读 README、docs/API_CONTRACT.md 和 docs/IMPLEMENTATION_PLAN.md。参考架构来源：用户指定的 admin-system-template（分层与接口契约）。当前唯一前端是 `mobile/`，`web/` Vite 工作台已于 2026-11-29 删除。
 
 - server：controller/DTO → service → repository/provider，业务分模块；全局行为在 common/setup-app.ts。
-- web：页面仅组合，业务组件位于 components/feature，API 只能使用 services/api/httpClient；服务端数据用 TanStack Query，文案走 i18n。
+- mobile：唯一前端（Expo / React Native / Expo Router）。页面仅组合，业务放在 src/features，API 只能使用唯一 HTTP client；服务端数据用 TanStack Query，文案走 i18n。本机开发为 Expo H5（127.0.0.1:8081）；预发 / 生产公开入口为 /snk-onchain-agent/。
 - packages/contracts 是领域响应类型；改接口同步类型、契约和测试。
 - 当前仅为本机单用户应用；禁止把钱包桥接直接暴露公网。钱包凭证只留 CLI；只允许命令白名单，不执行任意 shell，不记录原始 CLI 输出。
 - 不提交 .env、钱包数据、密钥、日志或依赖。不用示例数据冒充实时资产、行情、KOL 或推文。

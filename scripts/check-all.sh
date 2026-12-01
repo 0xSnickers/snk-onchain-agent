@@ -5,7 +5,6 @@ npm --prefix server run typecheck
 npm --prefix server run lint
 npm --prefix server test
 npm --prefix server run build
-npm --prefix web run check
 npm --prefix mobile run check
 
 node --test scripts/executor-registry.test.mjs

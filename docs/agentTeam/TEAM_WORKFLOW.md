@@ -19,8 +19,8 @@
 | 角色 | 默认承担者 | 负责 | 不负责 / 禁止 |
 |---|---|---|---|
 | 产品经理 + 项目负责人 | **Grok** | 需求澄清、切片拆分、写 brief、派发、进度跟踪、组织三方 review 并综合、验收结论、风险升级 | 默认不改产品代码（代班见第 7 节）；不得把未验收内容写成已验收 |
-| 前端开发 | **agy**（本机 Antigravity） | `web/`、`mobile/`、前端 i18n、前端测试、视觉 / 交互还原 | 不改 `server/`、Prisma schema / 迁移；不发明后端没有的字段或数据 |
-| 后端开发 | **Codex**（本机 Codex CLI） | `server/`、`prisma/`、`packages/contracts/`、`scripts/`、`docs/API_CONTRACT.md`、后端测试与 smoke | 不改 `web/`、`mobile/` 的页面与组件 |
+| 前端开发 | **agy**（本机 Antigravity） | `mobile/`、前端 i18n、前端测试、视觉 / 交互还原 | 不改 `server/`、Prisma schema / 迁移；不发明后端没有的字段或数据 |
+| 后端开发 | **Codex**（本机 Codex CLI） | `server/`、`prisma/`、`packages/contracts/`、`scripts/`、`docs/API_CONTRACT.md`、后端测试与 smoke | 不改 `mobile/` 的页面与组件 |
 
 - 开发规范**按岗位而非按人**生效：谁做前端，谁就遵守前端规范；谁做后端，谁就遵守后端规范。
 - **`packages/contracts` 只由后端修改**，前端只消费已导出类型。前端需要新字段时，Grok 在 brief 中写明，后端先落契约、类型和测试，前端再接线。

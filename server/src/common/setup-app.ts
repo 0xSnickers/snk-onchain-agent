@@ -6,7 +6,7 @@ import { Errors, Envelope } from "./http";
 import { env } from "../config/env";
 export function setupApp(app: INestApplication) {
   app.use(helmet());
-  // Local companion process: reject remote hosts, cross-origin requests and DNS rebinding.
+  // Trust only local development clients and the explicitly configured proxy origin.
   const allowedOrigins = new Set([
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -15,20 +15,14 @@ export function setupApp(app: INestApplication) {
     `http://localhost:${env.port}`,
     `http://127.0.0.1:${env.port}`,
   ]);
+  if (env.publicOrigin) allowedOrigins.add(env.publicOrigin);
+  const publicHost = env.publicOrigin ? new URL(env.publicOrigin).host : null;
   app.use((req: Request, res: Response, next: NextFunction) => {
-    const local = (value: string) => {
-      try {
-        const u = new URL(value);
-        return (
-          ["localhost", "127.0.0.1"].includes(u.hostname) &&
-          ["http:", "https:"].includes(u.protocol)
-        );
-      } catch {
-        return false;
-      }
-    };
+    // Match the actual Host authority, never a URL or caller-controlled forwarded header.
+    const host = req.headers.host?.toLowerCase() || "";
+    const allowedHost = /^(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(host) || host === publicHost;
     const origin = req.headers.origin;
-    if (!local(`http://${req.headers.host}`) || (origin && !allowedOrigins.has(origin))) {
+    if (!allowedHost || (origin !== undefined && !allowedOrigins.has(origin))) {
       res.status(403).json({
         code: "LOCAL_ONLY",
         message: "Local requests only",

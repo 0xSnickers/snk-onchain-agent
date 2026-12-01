@@ -22,30 +22,13 @@
 
 | 可以改 | 不可以改 |
 |---|---|
-| `web/src/**`、`mobile/src/**`、前端测试、i18n 语言包、前端样式 / 主题 | `server/**`、`server/prisma/**`、迁移 |
+| `mobile/src/**`、前端测试、i18n 语言包、前端样式 / 主题 | `server/**`、`server/prisma/**`、迁移 |
 | 本切片 dated 目录下的 notes / progress / report | `packages/contracts/**`（只读消费，需改时提给 Grok → Codex） |
 | `logs/` 下的检查日志与脱敏截图 | `.env`、`.env.example`、`docs/review/**`、`mobile/android`、`mobile/ios` |
 
-## 3. Web（`web/`）结构与写法
+## 3. 前端形态
 
-技术栈：React 19 · Vite · TypeScript · React Router · TanStack Query · Axios · i18next · Zustand · shadcn/ui。
-
-```text
-web/src/
-  pages/               只做组合：拼装布局与 feature 组件，不写业务逻辑、不直接请求
-  components/feature/  业务组件
-  components/ui/       shadcn 基础组件（不放业务）
-  components/layout/   布局
-  services/api/        唯一 HTTP 出口：httpClient.ts + <domain>Api.ts
-  hooks/               Query keys 与数据 hooks
-  i18n/                中英文语言包
-```
-
-- **请求**：只能经 `services/api/httpClient`；禁止在组件里 `fetch` 或直接 `import axios`。新接口写在对应 `<domain>Api.ts`，返回类型来自 `packages/contracts`。
-- **服务端数据**：一律用 TanStack Query；Query key 集中在 `hooks/`，**必须包含当前钱包 scope**，切换钱包后旧缓存不得串用。
-- **客户端状态**：跨页面用 Zustand；不得把服务端数据复制进 Zustand 当事实源。
-- **文案**：所有用户可见文案进语言包，中英同步新增；插值用参数，不拼接字符串。
-- **样式**：使用主题变量 / design token，不硬编码颜色。
+`web/`（Vite 工作台）已于 2026-11-29 删除，仓库只保留 `mobile/` 作为前端。本机开发为 Expo H5（`127.0.0.1:8081`）；预发 / 生产公开入口为 `/snk-onchain-agent/`。
 
 ## 4. Mobile（`mobile/`）结构与写法
 
@@ -82,13 +65,6 @@ web/src/
 每个切片交付前必须实际跑过，并把输出摘要写进 report：
 
 ```bash
-# web
-npm --prefix web run lint
-npm --prefix web run typecheck
-npm --prefix web test
-npm --prefix web run build
-
-# mobile（涉及时）
 npm --prefix mobile run lint
 npm --prefix mobile run typecheck
 npm --prefix mobile test -- --watchAll=false
@@ -132,7 +108,7 @@ sequenceDiagram
 ## 8.1 接手代班代码（agy 额度恢复后）
 
 1. 第一项任务是按 `fallback-log.md` 补审所有「待补审」的前端代班切片，写 `docs/briefs/YYYY-MM-DD/fallback-audit-agy.md`。
-2. 重点看：是否符合本规范第 3–6 节、组件拆分与命名是否与既有代码一致、测试是否真的覆盖失败态和缺失态。
+2. 重点看：是否符合本规范第 4–6 节、组件拆分与命名是否与既有代码一致、测试是否真的覆盖失败态和缺失态。
 3. 发现的问题按 P0/P1/P2 分级，由 agy 修复；补审完成后更新登记表，相关代码自此归 agy 维护。
 
 ## 9. 参与三方 review
@@ -154,4 +130,4 @@ sequenceDiagram
 
 ## 总结
 
-前端执行者开工前必须读完岗位规范与 brief，只改允许范围内的 `web/` / `mobile/` 代码，不改后端、契约与 `.env`。失败与缺失必须显式展示，不伪造数据。交付前真实跑过岗位检查并写 report，参加三方 review；不自行宣布验收，不 commit / push，不打开执行开关。agy 额度恢复后，第一项任务是按登记表补审代班清单。
+前端执行者开工前必须读完岗位规范与 brief，只改允许范围内的 `mobile/` 代码，不改后端、契约与 `.env`。失败与缺失必须显式展示，不伪造数据。交付前真实跑过岗位检查并写 report，参加三方 review；不自行宣布验收，不 commit / push，不打开执行开关。agy 额度恢复后，第一项任务是按登记表补审代班清单。
