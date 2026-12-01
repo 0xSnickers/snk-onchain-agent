@@ -18,6 +18,7 @@ export interface MarketKline {
   fetchedAt: string; candles: MarketCandle[]; stale?: boolean;
 }
 
+export type KlineMarkKind = 'KOL_BUY' | 'KOL_SELL' | 'MIGRATED';
 
 export interface KlineMarkWallet {
   id: string;
