@@ -2,7 +2,6 @@ import { defaultTimeZone } from '@/core/i18n/locales';
 
 /** Holdings sampled-at display zone; must stay explicit in the stale banner. */
 export const HOLDINGS_FETCHED_AT_TIME_ZONE = defaultTimeZone;
-export const HOLDINGS_FETCHED_AT_UTC_OFFSET = 'UTC+8';
 
 /**
  * Formats a holdings snapshot `fetchedAt` in Asia/Shanghai.

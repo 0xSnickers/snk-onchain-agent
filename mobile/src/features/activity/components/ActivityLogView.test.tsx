@@ -1,6 +1,7 @@
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import type { AgentRun, WalletActivity, WalletStatus } from '@snk/contracts';
+import { AppApiError } from '@/core/http/apiError';
 import { walletApi, walletKeys } from '@/features/wallet';
 import { useWalletUiStore } from '@/features/wallet/store/walletUiStore';
 import { renderWithProviders } from '@/test/render';
@@ -240,5 +241,138 @@ describe('ActivityLogView top-bar activeChain filtering and wallet status scope 
     expect(listSpy).toHaveBeenCalledWith('ALL', WALLET_SCOPE_ALT);
     expect(runsSpy).toHaveBeenCalledWith(WALLET_SCOPE_ALT);
     expect(screen.queryByText('MINT')).toBeNull();
+  });
+
+  it('renders ErrorPanel with em-dash metrics and retry when wallet status fails without requesting activity/runs or showing empty state', async () => {
+    const statusSpy = jest
+      .spyOn(walletApi, 'status')
+      .mockRejectedValueOnce(
+        new AppApiError('Wallet bridge unavailable', {
+          code: 'WALLET_STATUS_ERROR',
+          status: 503,
+        }),
+      )
+      .mockResolvedValueOnce(CONNECTED_STATUS);
+    const listSpy = jest.spyOn(activityApi, 'listActivity');
+    const runsSpy = jest.spyOn(activityApi, 'listRuns');
+
+    const screen = await renderWithProviders(<ActivityLogView />);
+    await waitFor(() => expect(screen.getByText('WALLET_STATUS_ERROR')).toBeTruthy());
+
+    expect(screen.getByText('Wallet bridge unavailable')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy();
+    expect(screen.getByTestId('activity-metric-tx').props.children).toBe('—');
+    expect(screen.getByTestId('activity-metric-runs').props.children).toBe('—');
+    expect(screen.queryByText('当前筛选条件下暂无真实流水或运行记录')).toBeNull();
+    expect(screen.queryByText('当前网络下暂无已入库钱包流水')).toBeNull();
+    expect(listSpy).not.toHaveBeenCalled();
+    expect(runsSpy).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(screen.getByText('MINT')).toBeTruthy());
+    expect(statusSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows missing-chain-address state with em-dash metrics when connected wallet has no address for activeChain', async () => {
+    useWalletUiStore.setState({ activeChain: 'solana' });
+    jest.spyOn(walletApi, 'status').mockResolvedValue({
+      status: 'CONNECTED',
+      login: null,
+      addresses: [
+        { binanceChainId: '56', chainName: 'BNB Smart Chain', address: BSC_ADDR },
+      ],
+    });
+    const listSpy = jest.spyOn(activityApi, 'listActivity');
+    const runsSpy = jest.spyOn(activityApi, 'listRuns');
+
+    const screen = await renderWithProviders(<ActivityLogView />);
+    await waitFor(() =>
+      expect(
+        screen.getByText('钱包已连接，但 wallet status 暂未返回当前网络（Solana）的地址。'),
+      ).toBeTruthy(),
+    );
+
+    expect(screen.getByTestId('activity-metric-tx').props.children).toBe('—');
+    expect(screen.getByTestId('activity-metric-runs').props.children).toBe('—');
+    expect(screen.queryByTestId('activity-unconnected-card')).toBeNull();
+    expect(screen.queryByText('当前筛选条件下暂无真实流水或运行记录')).toBeNull();
+    expect(listSpy).not.toHaveBeenCalled();
+    expect(runsSpy).not.toHaveBeenCalled();
+  });
+
+  it('renders ErrorPanel and em-dash tx metric when listActivity fails and never masks failure with empty list', async () => {
+    const listSpy = jest
+      .spyOn(activityApi, 'listActivity')
+      .mockRejectedValueOnce(
+        new AppApiError('Ledger database read failed', {
+          code: 'ACTIVITY_FETCH_FAILED',
+          status: 500,
+        }),
+      )
+      .mockResolvedValueOnce({
+        walletScope: WALLET_SCOPE,
+        walletAddress: BSC_TX.walletAddress,
+        source: 'GROK_BOT_LEDGER',
+        items: [BSC_TX],
+        nextCursor: null,
+      });
+    jest.spyOn(activityApi, 'listRuns').mockResolvedValue({
+      walletScope: WALLET_SCOPE,
+      items: [],
+      nextCursor: null,
+    });
+
+    const screen = await renderWithProviders(<ActivityLogView />);
+    await waitFor(() => expect(screen.getByText('ACTIVITY_FETCH_FAILED')).toBeTruthy());
+
+    expect(screen.getByText('Ledger database read failed')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy();
+    expect(screen.getByTestId('activity-metric-tx').props.children).toBe('—');
+    expect(screen.getByTestId('activity-metric-runs').props.children).toBe('0');
+    expect(screen.queryByText('当前筛选条件下暂无真实流水或运行记录')).toBeNull();
+    expect(screen.queryByText('当前网络下暂无已入库钱包流水')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(screen.getByText('MINT')).toBeTruthy());
+    expect(listSpy).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('activity-metric-tx').props.children).toBe('1');
+  });
+
+  it('renders ErrorPanel and em-dash runs metric when listRuns fails and never masks failure with empty list', async () => {
+    jest.spyOn(activityApi, 'listActivity').mockResolvedValue({
+      walletScope: WALLET_SCOPE,
+      walletAddress: BSC_TX.walletAddress,
+      source: 'GROK_BOT_LEDGER',
+      items: [],
+      nextCursor: null,
+    });
+    const runsSpy = jest
+      .spyOn(activityApi, 'listRuns')
+      .mockRejectedValueOnce(
+        new AppApiError('Agent runs service timeout', {
+          code: 'RUNS_FETCH_FAILED',
+          status: 504,
+        }),
+      )
+      .mockResolvedValueOnce({
+        walletScope: WALLET_SCOPE,
+        items: [SAMPLE_RUN],
+        nextCursor: null,
+      });
+
+    const screen = await renderWithProviders(<ActivityLogView />);
+    await waitFor(() => expect(screen.getByText('RUNS_FETCH_FAILED')).toBeTruthy());
+
+    expect(screen.getByText('Agent runs service timeout')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy();
+    expect(screen.getByTestId('activity-metric-tx').props.children).toBe('0');
+    expect(screen.getByTestId('activity-metric-runs').props.children).toBe('—');
+    expect(screen.queryByText('当前筛选条件下暂无真实流水或运行记录')).toBeNull();
+    expect(screen.queryByText('当前网络下暂无已入库钱包流水')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(screen.getByText('FREE_MINT')).toBeTruthy());
+    expect(runsSpy).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('activity-metric-runs').props.children).toBe('1');
   });
 });

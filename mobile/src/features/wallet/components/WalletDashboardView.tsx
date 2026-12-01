@@ -18,7 +18,7 @@ import {
   isHoldingsMatchingConnectedWallet,
   resolveConnectedAddressForChain,
 } from '../utils/connectedWallet';
-import { useHoldingsFreshness } from '../utils/holdingsFreshness';
+import { useHoldingsFreshness } from '../hooks/useHoldingsFreshness';
 import { WalletAssetsSection } from './WalletAssetsSection';
 import { WalletHeroCard } from './WalletHeroCard';
 import { WalletRecentSection } from './WalletRecentSection';

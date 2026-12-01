@@ -11,7 +11,6 @@ interface SendAmountCardProps {
   symbol: string;
   bnbPrice: number | null;
   estFiat: string;
-  balanceNum: number;
   activeRatio: number | null;
   onChangeAmount: (value: string) => void;
   onSelectRatio: (ratio: number) => void;
@@ -22,7 +21,6 @@ export function SendAmountCard({
   symbol,
   bnbPrice,
   estFiat,
-  balanceNum,
   activeRatio,
   onChangeAmount,
   onSelectRatio,

@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native';
-import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import type { WalletHoldings, WalletStatus } from '@snk/contracts';
 import { AppApiError } from '@/core/http/apiError';
@@ -10,6 +11,7 @@ import { marketApi } from '@/features/market/api/marketApi';
 import { sniperApi } from '@/features/sniper/api/sniperApi';
 import { walletApi } from '@/features/wallet/api/walletApi';
 import { useWalletUiStore, walletKeys } from '@/features/wallet';
+import { createQueryClient } from '@/services/queryClient';
 import { usePreferencesStore } from '@/stores/preferencesStore';
 import { renderWithProviders } from '@/test/render';
 import { formatHoldingsFetchedAt } from '../utils/formatHoldingsFetchedAt';
@@ -932,5 +934,178 @@ describe('WalletDashboardView', () => {
     expect(within(screen.getByTestId('wallet-native-price-bnb')).getByText('BNB —')).toBeTruthy();
     expect(within(screen.getByTestId('wallet-native-price-sol')).getByText('SOL —')).toBeTruthy();
     expect(screen.queryByText(/\$0(\.0+)?\b/)).toBeNull();
+  });
+
+  it('updates sampled-at time when retry returns a newer snapshot that is still stale, and hides sampled-at when fetchedAt is unparseable', async () => {
+    const firstFetchedAt = '2026-11-29T03:00:00.000Z';
+    const secondFetchedAt = '2026-11-29T03:04:00.000Z';
+    jest.spyOn(walletApi, 'status').mockResolvedValue(CONNECTED_STATUS);
+    const holdingsSpy = jest
+      .spyOn(walletApi, 'holdings')
+      .mockResolvedValueOnce({
+        address: BSC_ADDR,
+        scope: `EVM:${BSC_ADDR}`,
+        chainId: '56',
+        source: 'BSC_RPC',
+        addressSource: 'WALLET_STATUS_ADDRESSES',
+        coverage: 'NATIVE_ONLY',
+        fetchedAt: firstFetchedAt,
+        stale: true,
+        refreshError: 'TOKEN_RPC_RATE_LIMITED',
+        maxAgeMs: 180_000,
+        bnbPriceUsd: '554.86',
+        solPriceUsd: '71.66',
+        holdersSnapshot: null,
+        failures: [],
+        assets: [
+          {
+            kind: 'NATIVE',
+            symbol: 'BNB',
+            name: 'BNB',
+            contractAddress: null,
+            balance: '1.5',
+            decimals: 18,
+            valueUsd: '832.29',
+            holders: null,
+            holdersConfidence: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        address: BSC_ADDR,
+        scope: `EVM:${BSC_ADDR}`,
+        chainId: '56',
+        source: 'BSC_RPC',
+        addressSource: 'WALLET_STATUS_ADDRESSES',
+        coverage: 'NATIVE_ONLY',
+        fetchedAt: secondFetchedAt,
+        stale: true,
+        refreshError: 'TOKEN_RPC_RATE_LIMITED',
+        maxAgeMs: 180_000,
+        bnbPriceUsd: '560.00',
+        solPriceUsd: '72.00',
+        holdersSnapshot: null,
+        failures: [],
+        assets: [
+          {
+            kind: 'NATIVE',
+            symbol: 'BNB',
+            name: 'BNB',
+            contractAddress: null,
+            balance: '1.5',
+            decimals: 18,
+            valueUsd: '840',
+            holders: null,
+            holdersConfidence: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        address: BSC_ADDR,
+        scope: `EVM:${BSC_ADDR}`,
+        chainId: '56',
+        source: 'BSC_RPC',
+        addressSource: 'WALLET_STATUS_ADDRESSES',
+        coverage: 'NATIVE_ONLY',
+        fetchedAt: 'invalid-timestamp',
+        stale: true,
+        refreshError: 'TOKEN_RPC_RATE_LIMITED',
+        maxAgeMs: 180_000,
+        bnbPriceUsd: '560.00',
+        solPriceUsd: '72.00',
+        holdersSnapshot: null,
+        failures: [],
+        assets: [
+          {
+            kind: 'NATIVE',
+            symbol: 'BNB',
+            name: 'BNB',
+            contractAddress: null,
+            balance: '1.5',
+            decimals: 18,
+            valueUsd: '840',
+            holders: null,
+            holdersConfidence: null,
+          },
+        ],
+      });
+
+    const screen = await renderWithProviders(<WalletDashboardView />);
+    await waitFor(() => expect(screen.getByTestId('wallet-holdings-stale-banner')).toBeTruthy());
+    expect(screen.getByText(sampledAtLabel(firstFetchedAt))).toBeTruthy();
+
+    // Retry returns a newer snapshot that is still stale -> sampled-at updates to new fetchedAt
+    await fireEvent.press(screen.getByTestId('wallet-holdings-stale-retry'));
+    await waitFor(() => expect(screen.getByText(sampledAtLabel(secondFetchedAt))).toBeTruthy());
+    expect(holdingsSpy).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('wallet-holdings-stale-banner')).toBeTruthy();
+    expect(screen.queryByText(sampledAtLabel(firstFetchedAt))).toBeNull();
+
+    // Retry returns stale snapshot with unparseable fetchedAt -> banner stays, sampled-at row hides
+    await fireEvent.press(screen.getByTestId('wallet-holdings-stale-retry'));
+    await waitFor(() => expect(holdingsSpy).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.queryByTestId('wallet-holdings-stale-fetched-at')).toBeNull());
+    expect(screen.getByTestId('wallet-holdings-stale-banner')).toBeTruthy();
+  });
+
+  it('shows the expired banner immediately on mount when cached holdings are already past maxAgeMs', async () => {
+    jest.useFakeTimers({ now: new Date('2026-11-29T03:05:00.000Z') });
+    const queryClient = createQueryClient();
+    queryClient.setDefaultOptions({
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { gcTime: Infinity },
+    });
+    let screen: Awaited<ReturnType<typeof render>> | undefined;
+    try {
+      const expiredHoldings: WalletHoldings = {
+        address: BSC_ADDR,
+        scope: `EVM:${BSC_ADDR}`,
+        chainId: '56',
+        source: 'BSC_RPC',
+        addressSource: 'WALLET_STATUS_ADDRESSES',
+        coverage: 'NATIVE_ONLY',
+        fetchedAt: '2026-11-29T03:00:00.000Z',
+        stale: false,
+        refreshError: null,
+        maxAgeMs: 180_000,
+        bnbPriceUsd: '554.86',
+        solPriceUsd: '71.66',
+        holdersSnapshot: null,
+        failures: [],
+        assets: [
+          {
+            kind: 'NATIVE',
+            symbol: 'BNB',
+            name: 'BNB',
+            contractAddress: null,
+            balance: '1.5',
+            decimals: 18,
+            valueUsd: '832.29',
+            holders: null,
+            holdersConfidence: null,
+          },
+        ],
+      };
+      // Pre-seed TanStack Query cache to simulate remounting Home with an already-expired snapshot.
+      queryClient.setQueryData(walletKeys.status(), CONNECTED_STATUS);
+      queryClient.setQueryData(walletKeys.holdings('bsc', `EVM:${BSC_ADDR}`), expiredHoldings);
+      jest.spyOn(walletApi, 'status').mockImplementation(() => new Promise(() => {}));
+      jest.spyOn(walletApi, 'holdings').mockImplementation(() => new Promise(() => {}));
+
+      screen = await render(
+        <QueryClientProvider client={queryClient}>
+          <WalletDashboardView />
+        </QueryClientProvider>,
+      );
+
+      // Expired banner must already be visible on the very first paint without advancing any timeout ticks.
+      expect(screen.getByTestId('wallet-holdings-stale-banner')).toBeTruthy();
+      expect(screen.getByText('持仓快照已过期，当前展示上次已验证快照')).toBeTruthy();
+      expect(screen.getByText(sampledAtLabel('2026-11-29T03:00:00.000Z'))).toBeTruthy();
+    } finally {
+      if (screen) await screen.unmount();
+      queryClient.clear();
+      jest.useRealTimers();
+    }
   });
 });

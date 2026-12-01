@@ -226,7 +226,6 @@ export function SendTokenView() {
         symbol={symbol}
         bnbPrice={bnbPrice}
         estFiat={estFiat}
-        balanceNum={balanceNum}
         activeRatio={activeRatio}
         onChangeAmount={(val) => {
           setAmount(val);

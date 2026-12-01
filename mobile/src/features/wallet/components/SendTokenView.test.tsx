@@ -79,6 +79,12 @@ describe('SendTokenView connected wallet source and boundaries', () => {
     expect(screen.queryByText(/92\.40 SOL/)).toBeNull();
     expect(screen.queryByText(/WALLET_DELEGATED/)).toBeNull();
     expect(screen.queryByText(/Grok Bot/)).toBeNull();
+
+    // Ratio buttons still compute amount from parent connected balanceNum after A-04 cleanup
+    await fireEvent.press(screen.getByText('50%'));
+    expect(screen.getByLabelText('转账数量').props.value).toBe('0.125');
+    await fireEvent.press(screen.getByText('100%'));
+    expect(screen.getByLabelText('转账数量').props.value).toBe('0.25');
   });
 
   it('uses Solana recipient placeholder and validation error copy without requiring 0x addresses when activeChain is solana', async () => {

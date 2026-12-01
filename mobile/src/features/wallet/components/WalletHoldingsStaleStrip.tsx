@@ -40,7 +40,7 @@ export function WalletHoldingsStaleStrip({
         styles.strip,
         {
           backgroundColor: colors.amberContainer,
-          borderColor: colors.tertiarySoft,
+          borderColor: colors.tertiary,
           borderRadius: radius.md,
           gap: spacing.sm,
           paddingHorizontal: spacing.sm,
@@ -48,9 +48,9 @@ export function WalletHoldingsStaleStrip({
         },
       ]}
     >
-      <View style={[styles.left, { gap: spacing.xs }]}>
+      <View testID="wallet-holdings-stale-left" style={[styles.left, { gap: spacing.xs }]}>
         <MaterialSymbol name="warning" size={fontSize.sm} color={colors.tertiary} />
-        <View style={styles.copy}>
+        <View testID="wallet-holdings-stale-copy" style={[styles.copy, { gap: spacing.xs }]}>
           <Text
             style={[
               styles.text,
@@ -64,7 +64,11 @@ export function WalletHoldingsStaleStrip({
               testID="wallet-holdings-stale-fetched-at"
               style={[
                 styles.sampledAt,
-                { color: colors.tertiary, fontSize: fontSize.caps, lineHeight: fontSize.caps + 4 },
+                {
+                  color: colors.mutedForeground,
+                  fontSize: fontSize.caps,
+                  lineHeight: fontSize.caps + 4,
+                },
               ]}
             >
               {sampledLabel}
@@ -76,6 +80,7 @@ export function WalletHoldingsStaleStrip({
         testID="wallet-holdings-stale-retry"
         accessibilityRole="button"
         accessibilityLabel={t('common.retry')}
+        hitSlop={8}
         disabled={isRefetching}
         onPress={onRetry}
         style={[
@@ -108,7 +113,7 @@ const styles = StyleSheet.create({
   },
   left: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     flex: 1,
   },
   copy: {
@@ -117,6 +122,7 @@ const styles = StyleSheet.create({
   },
   text: {
     flexShrink: 1,
+    fontWeight: '500',
   },
   sampledAt: {
     flexShrink: 1,
@@ -124,6 +130,8 @@ const styles = StyleSheet.create({
   retryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 32,
     flexShrink: 0,
   },
   retryText: {
