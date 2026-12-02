@@ -20,8 +20,8 @@ describe.each([
   { mode: "local", publicOrigin: null, host: "127.0.0.1:9010" },
   {
     mode: "deployment",
-    publicOrigin: "http://192.168.142.130",
-    host: "192.168.142.130",
+    publicOrigin: "http://203.0.113.10",
+    host: "203.0.113.10",
   },
   {
     mode: "deployment with explicit port",
@@ -71,8 +71,8 @@ describe.each([
 
   it("allows only the configured external authority", async () => {
     if (config.publicOrigin) await get().expect(200);
-    else denied(await get("192.168.142.130").expect(403));
-    for (const host of ["public.example", "192.168.142.131", "localhost.evil.example"]) {
+    else denied(await get("203.0.113.10").expect(403));
+    for (const host of ["public.example", "203.0.113.11", "localhost.evil.example"]) {
       denied(await get(host).expect(403));
     }
     if (config.publicOrigin) {
@@ -96,7 +96,7 @@ describe.each([
   );
 
   it("accepts the exact public origin only in deployment mode", async () => {
-    const origin = config.publicOrigin || "http://192.168.142.130";
+    const origin = config.publicOrigin || "http://203.0.113.10";
     const response = await get().set("Origin", origin);
     if (config.publicOrigin) {
       expect(response.status).toBe(200);
@@ -111,7 +111,7 @@ describe.each([
     "https://untrusted.example",
     "http://localhost:9999",
     "https://localhost:5173",
-    "http://192.168.142.130.evil.example",
+    "http://203.0.113.10.evil.example",
     "null",
     "",
   ])("rejects non-whitelisted Origin %s", async (origin) => {

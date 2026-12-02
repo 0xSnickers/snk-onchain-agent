@@ -4,7 +4,7 @@
 
 本文约定本仓库中 Grok（产品经理 / 项目负责人）、agy（前端）与 Codex（后端）的角色分工、brief 派发、三方交叉审核、红线与代班机制。
 
-- 适用仓库：`/home/josen/0xSnickers/snk-onchain-agent`
+- 适用仓库：`0xSnickers/snk-onchain-agent`
 - 生效日期：2026-11-29（Asia/Shanghai）
 - 上位约束：`AGENTS.md`、`README.md`、`docs/API_CONTRACT.md`、`docs/IMPLEMENTATION_PLAN.md`。本文与它们冲突时，以上位文档为准；涉及钱包与 Mint 的边界另以 `docs/MINT_MONITOR_AGENT.md`、`docs/MULTI_WALLET_DETECTION_EXECUTION.md` 为准。
 - 文件落位沿用 [`docs/briefs/README.md`](../briefs/README.md) 的日期目录约定。

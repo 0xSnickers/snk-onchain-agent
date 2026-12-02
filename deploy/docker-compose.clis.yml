@@ -1,0 +1,16 @@
+# Official host CLI bind-mount overlay for the API service.
+# Included automatically by deploy/deploy.sh:
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.clis.yml ...
+# All host paths are parameterized so each server supplies its own directories
+# via environment variables or durable deploy/.env (see deploy/README.md).
+services:
+  api:
+    environment:
+      AGENT_EXECUTION_ENABLED: "false"
+      BAW_PATH: /opt/snk-clis/bin/baw
+      GMGN_CLI_PATH: /opt/snk-clis/bin/gmgn-cli
+      BINANCE_BAW_DIR: /var/lib/snk-cli-state/baw
+    volumes:
+      - ${CLI_HOST_PREFIX:?Set CLI_HOST_PREFIX to host CLI prefix containing bin/baw and bin/gmgn-cli (see deploy/README.md)}:/opt/snk-clis:ro
+      - ${CLI_STATE_BAW_DIR:?Set CLI_STATE_BAW_DIR to host baw state directory (see deploy/README.md)}:/var/lib/snk-cli-state/baw
+      - ${CLI_STATE_GMGN_DIR:?Set CLI_STATE_GMGN_DIR to host gmgn state directory (see deploy/README.md)}:/root/.config/gmgn

@@ -85,7 +85,7 @@ npm run smoke          # 服务和数据库运行时：HTTP / 数据库检查，
 
 ## 配置
 
-配置样例位于 `server/.env.example`、`mobile/.env.example`。`.env`、日志及依赖不入库。本机开发后端默认监听 `127.0.0.1:9010`，前端默认通过 `mobile/.env` 中的 `EXPO_PUBLIC_API_BASE_URL=http://127.0.0.1:9010/api/v1` 访问；若修改后端端口，须同步调整 `EXPO_PUBLIC_API_BASE_URL`。预发构建通过 `EXPO_BASE_URL=/snk-onchain-agent`、`EXPO_PUBLIC_BASE_URL=/snk-onchain-agent` 与 `EXPO_PUBLIC_API_BASE_URL=/snk-onchain-agent/api/v1` 对齐同源路径前缀，后端通过 `APP_BIND` / `APP_PUBLIC_ORIGIN` 配合反代；本地数据库口令仅用于 loopback 开发容器，远程部署须提供独立凭证。执行开关默认关闭（`AGENT_EXECUTION_ENABLED=false`）；投研中的可选社媒查询默认关闭，需单独启用并配置服务端 token。
+配置样例位于 `server/.env.example`、`mobile/.env.example`。`.env`、日志及依赖不入库。本机开发后端默认监听 `127.0.0.1:9010`，前端默认通过 `mobile/.env` 中的 `EXPO_PUBLIC_API_BASE_URL=http://127.0.0.1:9010/api/v1` 访问；若修改后端端口，须同步调整 `EXPO_PUBLIC_API_BASE_URL`。预发构建通过 `EXPO_BASE_URL=/snk-onchain-agent`、`EXPO_PUBLIC_BASE_URL=/snk-onchain-agent` 与 `EXPO_PUBLIC_API_BASE_URL=/snk-onchain-agent/api/v1` 对齐同源路径前缀，后端通过 `APP_BIND` / `APP_PUBLIC_ORIGIN` 配合反代；本地数据库口令仅用于 loopback 开发容器，远程部署须提供独立凭证。测试/预发与新服务器的宿主机运行时准备清单（TradingView 静态资源、CLI 挂载、RPC）见 [deploy/README.md](deploy/README.md)。执行开关默认关闭（`AGENT_EXECUTION_ENABLED=false`）；投研中的可选社媒查询默认关闭，需单独启用并配置服务端 token。
 
 ## 市场与 KOL 数据源
 
