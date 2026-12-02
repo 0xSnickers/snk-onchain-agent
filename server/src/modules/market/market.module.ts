@@ -12,6 +12,7 @@ import { FlapAgentProvider } from "./flap-agent.provider";
 import { MarketRpcProvider } from "./market-rpc.provider";
 import { TokenRpcProvider } from "./token-rpc.provider";
 import { MarketTokenService } from "./market-token.service";
+import { MarketNativePricesService } from "./market-native-prices.service";
 import { PancakeQuoteProvider } from "./pancake-quote.provider";
 import { MarketQuoteService } from "./market-quote.service";
 import { LifiQuoteProvider } from "./lifi-quote.provider";
@@ -29,6 +30,7 @@ import { PrismaService } from "../../prisma/prisma.service";
     MarketRpcProvider,
     TokenRpcProvider,
     MarketTokenService,
+    MarketNativePricesService,
     PancakeQuoteProvider,
     MarketQuoteService,
     JupiterQuoteProvider,

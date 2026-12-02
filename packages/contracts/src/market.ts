@@ -105,4 +105,5 @@ export interface MarketTokenPositions {
   items: TrackedTokenPosition[];
 }
 
+export type { MarketNativePrices } from './market-native-prices';
 export type { MarketToken, MarketQuote, MarketQuoteRequest, MarketUnsignedRoute, MarketSwapRequest, MarketSwapResult } from './market-swap';

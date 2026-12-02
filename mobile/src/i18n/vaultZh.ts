@@ -45,6 +45,9 @@ export const vaultZh = {
     holdingsStaleHint: '持仓刷新失败，当前展示上次已验证快照',
     holdingsExpiredHint: '持仓快照已过期，当前展示上次已验证快照',
     holdingsSampledAt: '采样时间：{time}（Asia/Shanghai，UTC+8）',
+    nativePricesRpcUnset: '未配置 BSC RPC，暂无法获取官方单价',
+    nativePricesUnavailable: '官方单价暂不可用，请稍后重试',
+    nativePricesRetry: '重试获取官方单价',
     actions: {
       send: '发送',
       receive: '接收',

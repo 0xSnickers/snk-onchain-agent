@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Post,
   Query,
@@ -19,6 +20,7 @@ import {
 import { MarketSwapService } from "./market-swap.service";
 import { MarketTokenService } from "./market-token.service";
 import { MarketQuoteService } from "./market-quote.service";
+import { MarketNativePricesService } from "./market-native-prices.service";
 import { MarketService } from "./market.service";
 import { MarketKlineMarksService } from "./market-kline-marks.service";
 import {
@@ -40,7 +42,13 @@ export class MarketController {
     private readonly swaps: MarketSwapService,
     private readonly orders: MarketOrderService,
     private readonly klineMarks: MarketKlineMarksService,
+    private readonly nativePricesService: MarketNativePricesService,
   ) {}
+  @Get("native-prices")
+  @Header("Cache-Control", "no-store")
+  nativePrices() {
+    return this.nativePricesService.current();
+  }
   @Get("token") token(@Query() query: MarketTokenQuery) {
     return this.tokenLookup.resolve(query.chain, query.address);
   }

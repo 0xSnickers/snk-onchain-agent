@@ -5,9 +5,10 @@ import { MaterialSymbol } from '@/components/ui/MaterialSymbol';
 import { LoadingPanel } from '@/components/ui/StateBanner';
 import { useAgentRunsQuery, useWalletActivityQuery } from '@/features/activity';
 import { useAppTheme } from '@/theme/useAppTheme';
-import { officialPriceUsd, usd } from '@/utils/format';
+import { usd } from '@/utils/format';
 import {
   useAgentConfigQuery,
+  useMarketNativePricesQuery,
   useWalletHoldingsQuery,
   useWalletStatusQuery,
 } from '../hooks/useWalletData';
@@ -18,6 +19,7 @@ import {
   isHoldingsMatchingConnectedWallet,
   resolveConnectedAddressForChain,
 } from '../utils/connectedWallet';
+import { classifyNativePricesError, resolveOfficialNativePrices } from '../utils/nativePrices';
 import { useHoldingsFreshness } from '../hooks/useHoldingsFreshness';
 import { WalletAssetsSection } from './WalletAssetsSection';
 import { WalletHeroCard } from './WalletHeroCard';
@@ -40,7 +42,9 @@ export function WalletDashboardView() {
     ? buildWalletScopeForAddress(activeChain, connectedAddress)
     : undefined;
 
-  const holdingsQuery = useWalletHoldingsQuery(Boolean(isConnected && connectedAddress), {
+  const isStatusInitialLoading = statusQuery.isPending && !statusQuery.data;
+  const holdingsEnabled = Boolean(isConnected && connectedAddress);
+  const holdingsQuery = useWalletHoldingsQuery(holdingsEnabled, {
     chain: activeChain,
     scope: connectedScope,
   });
@@ -54,6 +58,15 @@ export function WalletDashboardView() {
     activeChain,
   );
   const verifiedHoldings = holdingsMatched ? holdingsQuery.data : undefined;
+  const holdingsPricesPreview = resolveOfficialNativePrices(verifiedHoldings, undefined);
+  const holdingsAwaitingInitialResult =
+    holdingsEnabled && holdingsQuery.isPending && !verifiedHoldings;
+  const nativePricesEnabled =
+    !isStatusInitialLoading &&
+    !holdingsAwaitingInitialResult &&
+    holdingsPricesPreview.needsPublicFallback;
+  const nativePricesQuery = useMarketNativePricesQuery(nativePricesEnabled);
+
   const holdingsFreshness = useHoldingsFreshness(
     verifiedHoldings,
     Boolean(isConnected && connectedAddress && holdingsQuery.isError),
@@ -69,8 +82,15 @@ export function WalletDashboardView() {
     verifiedHoldings && quotedValues.length > 0
       ? usd(quotedValues.reduce((acc, item) => acc + item, 0).toFixed(6))
       : '—';
-  const bnbPriceUsd = officialPriceUsd(verifiedHoldings?.bnbPriceUsd);
-  const solPriceUsd = officialPriceUsd(verifiedHoldings?.solPriceUsd);
+  const publicNativePrices = nativePricesQuery.isError ? undefined : nativePricesQuery.data;
+  const { bnbPriceUsd, solPriceUsd } = resolveOfficialNativePrices(
+    verifiedHoldings,
+    publicNativePrices,
+  );
+  const nativePricesErrorKind =
+    nativePricesEnabled && nativePricesQuery.isError && (bnbPriceUsd === '—' || solPriceUsd === '—')
+      ? classifyNativePricesError(nativePricesQuery.error)
+      : null;
 
   const statusPillLabel = isConnected
     ? t('wallet.connectedPill')
@@ -78,7 +98,7 @@ export function WalletDashboardView() {
       ? t('wallet.authorizingPill')
       : t('wallet.connectPill');
 
-  if (statusQuery.isPending && !statusQuery.data) {
+  if (isStatusInitialLoading) {
     return (
       <View style={styles.container}>
         <LoadingPanel variant="page" testID="wallet-home-loading" />
@@ -127,6 +147,9 @@ export function WalletDashboardView() {
         totalUsd={totalUsd}
         bnbPriceUsd={bnbPriceUsd}
         solPriceUsd={solPriceUsd}
+        nativePricesErrorKind={nativePricesErrorKind}
+        isRetryingNativePrices={nativePricesQuery.isFetching}
+        onRetryNativePrices={() => void nativePricesQuery.refetch()}
         address={connectedAddress}
         isConnected={isConnected}
         effectiveState={effectiveState}

@@ -47,6 +47,9 @@ export const vaultEn: typeof vaultZh = {
     holdingsStaleHint: 'Refresh failed; showing last verified snapshot',
     holdingsExpiredHint: 'Holdings snapshot expired; showing last verified snapshot',
     holdingsSampledAt: 'Sampled at {time} (Asia/Shanghai, UTC+8)',
+    nativePricesRpcUnset: 'BSC RPC is not configured; official prices unavailable',
+    nativePricesUnavailable: 'Official prices temporarily unavailable',
+    nativePricesRetry: 'Retry official prices',
     actions: {
       send: 'Send',
       receive: 'Receive',
