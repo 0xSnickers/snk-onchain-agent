@@ -53,6 +53,7 @@ services:
       dockerfile: deploy/Dockerfile.frontend
       additional_contexts:
         tvlib: ${TVLIB_CONTEXT:-./vendor/snk-tradingview-lib}
+        tvassets: ${TV_ASSETS_CONTEXT:-../mobile/public/tradingview}
       args:
         EXPO_BASE_URL: ${EXPO_BASE_URL:-/snk-onchain-agent}
         EXPO_PUBLIC_BASE_URL: ${EXPO_PUBLIC_BASE_URL:-/snk-onchain-agent}
