@@ -1,35 +1,43 @@
 # snk-onchain-mobile
 
-基于 `0xSnickers/snk-fullstack-template` 的 `react-native-template`（Expo SDK 58 + React Native 0.88 + `react-native-web`）构建的 **Cybernetic Web3 AI Vault** 移动端 H5 工作台，还原 Stitch 新版设计稿并直连本机 `server`（`http://127.0.0.1:9010/api/v1`）。
+`snk-onchain-agent` 的唯一前端，基于 Expo SDK 58 + React Native 0.88 + Expo Router + `react-native-web` 构建的移动端 H5 工作台。本机开发默认连接 `http://127.0.0.1:9010/api/v1`；预发环境通过公开路径前缀 `/snk-onchain-agent/` 与同源 API `/snk-onchain-agent/api/v1/` 提供服务（未来生产主机尚未指定）。
 
 ## 启动与构建
+
+在仓库根目录可直接运行 `npm run setup` 后 `npm run dev` 同时启动后端 API 与本机 H5（或单独运行 `npm run mobile:web` / `npm run mobile:build`）；也可在 `mobile/` 目录单独执行：
 
 ```bash
 cd mobile
 npm install
-EXPO_NO_DOTENV=1 npm run web         # 启动移动端 H5 页面 (默认 http://127.0.0.1:8081)
-EXPO_NO_DOTENV=1 npm run build:web   # 导出静态 H5 站点至 mobile/dist/
-EXPO_NO_DOTENV=1 npm run check       # lint + typecheck + jest + build:web
+npm run web         # 启动本机移动端 H5 (默认 http://127.0.0.1:8081)
+npm run build:web   # 导出静态 H5 站点至 mobile/dist/
+npm run check       # lint + typecheck + jest + build:web
 ```
 
-## 页面与 Stitch 设计稿映射
+环境与路径前缀配置见 `mobile/.env.example`：
 
-| 路由 | 对应设计稿 | 对接真实接口与安全边界 |
+- 本机开发：默认 `EXPO_PUBLIC_API_BASE_URL=http://127.0.0.1:9010/api/v1`，不要设置 `EXPO_BASE_URL` 与 `EXPO_PUBLIC_BASE_URL`。
+- 预发构建：使用 `EXPO_BASE_URL=/snk-onchain-agent`、`EXPO_PUBLIC_BASE_URL=/snk-onchain-agent` 与同源 `EXPO_PUBLIC_API_BASE_URL=/snk-onchain-agent/api/v1`，不要将 `127.0.0.1` 写入预发构建产物。
+
+## 页面与路由
+
+| 路由 | 导航归属 | 对接接口与核心能力 |
 | --- | --- | --- |
-| `/` (`钱包`) | `binance_agentic_1` | `/wallet/holdings`、`/agent/config`、`/delegation/sessions`、`/wallet/activity`、`/agent/runs`；`LEDGER_MISSING` 明确提示，不虚构余额 |
-| `/market` (`链上`) | `agent_wallet_manager_meme` + `agent_wallet_manager_2` | `/market/tokens` (GMGN 1h)、`/market/pairs` (DEX 24h)、`/market/agent-launches`、`/sniper/board`；底部弹出快速购买预演抽屉（严格校验付费确认口令） |
-| `/activity` (`记录`) | `binance_agentic_2` | `/wallet/activity`、`/agent/runs`、`/agent/scan`；按 `walletScope` 分区缓存，支持真实记录 CSV 导出与区块浏览器核验 |
-| `/settings` (`设置`) | `agent_wallet_manager_1` 风控台 | `/sniper/controls` 同步保存/一键撤防 + `/agent/config` 边界状态 + 语言/主题/外观持久化 |
-| `/radar` (`链上`子页) | `agent_wallet_manager_1` 执行台 | `/delegation/sessions` 动态执行端矩阵（暂停/恢复/设默认）、`/sniper/board`、`/delegation/outbox`；底部高亮父 tab `链上` 并展示页内子页上下文 |
-| `/send` | `binance_agentic_3` | 读取真实持仓资产、地址校验、Gas/滑点预设，遵循 `WALLET_DELEGATED` 不在本机广播私钥交易 |
-| `/receive` | `binance_agentic_4` | 仅展示已核实账本/执行端地址与动态收款码，绝不展示示例收款地址 |
-| `/connect` | `binance_app` | `/wallet/status`、`/wallet/signin`（验证 `WALLET_DELEGATED` 门禁）与已登记 Grok Bot 执行端列表 |
+| `/` | `钱包` tab | `/wallet/status`（当前身份唯一来源）、`/wallet/holdings`（当前已连接钱包原生 BNB / SOL）、`/market/native-prices`（公开官方 BNB/SOL 单价，未连接时供首页价格条使用，空值或失败显示 `—`）、`/agent/config`、`/wallet/activity`、`/agent/runs`；未连接时引导扫码，持仓支持 `stale` / `refreshError` 标注 |
+| `/market` | `链上` tab | `/market/tokens`（GMGN 1h 热门）、`/market/pairs`（DEX Screener 搜索）、`/market/agent-launches`（Agent 专属发射盘）、`/sniper/board`（狙击手看板）；底部中央「兑换」入口打开快速兑换抽屉（只读报价 + 精确口令校验，确认后后端固定返回 409 `EXECUTION_DISABLED`） |
+| `/token/[chain]/[address]` | `链上` 子页 | 代币详情、TradingView K 线图表（`@snk-tradingview-lib/*`）与追踪钱包持仓 / 买卖标记 |
+| `/watch` | `链上` 子页 | `/watch/wallets`、`/watch/activity` 地址追踪管理与实时交易流订阅 |
+| `/activity` | `记录` tab | `/wallet/activity`、`/agent/runs`、`/agent/scan`；按 `walletScope` 分区缓存，原生历史与「本项目操作」分来源展示 |
+| `/radar` | `雷达` tab | `/watch/radar` 多钱包共振雷达信号与实时推送流 |
+| `/settings` | 重定向至 `/radar` | 风控配置、语言、主题与外观通过全局 `SettingsGuardSheet` 抽屉调整 |
+| `/send` | `钱包` 子页 | 读取当前已连接钱包持仓、地址校验与 Gas / 滑点预设，仅复制经校验的转账意图，不在本机广播交易 |
+| `/receive` | `钱包` 子页 | 仅展示当前已连接钱包的真实核实地址与本地收款码，绝不展示示例收款地址 |
+| `/connect` | `钱包` 子页 | `/wallet/status`、`/wallet/signin`、`/wallet/signout` 币安 Agentic Wallet 扫码授权与连接状态管理 |
 
-## 设计还原与只读边界
+## 静态导出与安全边界
 
-- Web 使用 Expo Router `static` 输出；`+html.tsx` 渲染 SDK 58 的 `headNodes/bodyNodes`，确保 RN 样式及交互脚本进入产物。所有字体、图标随 `public/fonts` 本地提供，许可证在同目录。
-- 唯一 API 地址固定校验为 `http://127.0.0.1:9010/api/v1`。静态预览也须绑定本机 `8081`，与后端允许的 Origin 一致；不要公开部署钱包工作台。
-- 持仓接口只支持默认账本。选择其他执行端后若 scope 不匹配，显示 `HOLDINGS_SCOPE_UNAVAILABLE`，不会借用默认钱包的余额。
-- 收款码本地编码真实核实地址；指定金额仅作为分享文字备注。委托模式的连接页展示锁定状态，不生成伪登录码。
-- 购买/发送目前只复制经校验的委托意图，不表示已入队或成功交易。无报价、缺账本及外部来源失败保持明确状态。
-- 还原与验证记录见 `../docs/briefs/2026-11-26/mobile-stitch-fidelity-report.md`。
+- Web 使用 Expo Router `static` 输出；`+html.tsx` 渲染 SDK 58 的 `headNodes/bodyNodes`，并通过 `publicAssetPath` 拼接 `public/fonts` 与 TradingView 静态资源路径（兼容根路径与 `/snk-onchain-agent` 前缀）。
+- 访问与部署边界：本机开发使用 loopback（前端 `http://127.0.0.1:8081`，API `http://127.0.0.1:9010/api/v1`）；预发环境按已授权的路径前缀 `/snk-onchain-agent/`（UI）与 `/snk-onchain-agent/api/v1/`（API）经反向代理提供服务；未来生产主机尚未指定。钱包凭证只留 CLI，不把钱包桥接直接暴露到公网；预发 H5 走路径前缀不等于把 CLI 或钱包桥接公开到互联网。
+- 身份唯一来源为 `GET /wallet/status`；未连接或返回 409 `WALLET_NOT_CONNECTED` 时必须展示未连接态，不得回退到账本或本地缓存。
+- 缺失报价 / 余额展示为未知或 `—`，不得用 `0` 冒充；外部来源失败与本地失败显式展示并提供重试。
+- 执行默认关闭（`AGENT_EXECUTION_ENABLED` 保持 `false`）：市场兑换确认口令须逐字匹配，提交后后端固定返回 409 `EXECUTION_DISABLED`；发送页仅复制经校验的转账意图，不代表已广播或已成交。
