@@ -45,11 +45,11 @@ sequenceDiagram
 
 - **触发条件**：`push` 到 `test` / `main`，或手动 `workflow_dispatch`（`environment=test`）；同一分支并发排队不取消（`cancel-in-progress: false`）。
 - **运行边界**：
-  - 预发部署仅在局域网自托管 runner（标签 `self-hosted, linux, x64, snk-test`）上运行；`IMAGE_TAG` 取 commit SHA，强制 `AGENT_EXECUTION_ENABLED="false"`。
-  - 官方 `deploy/docker-compose.yml` 与 `deploy/deploy.sh` **不会**挂载 `baw` / `gmgn-cli` 的 bind mount，也不会把 RPC 配置写入 Git；预发主机上的 CLI 与 RPC 属于主机运行时配置，不在仓库清单内，官方 CD 不会自动带上。
-  - 公开访问路径为 UI `/snk-onchain-agent/`、API `/snk-onchain-agent/api/v1/`（健康检查 `/snk-onchain-agent/api/v1/health`）；项目 `frontend` nginx 不占用宿主机 80，由现有共享网关接入且不得影响 `/mark-six/`。
+  - 预发部署仅在预发主机自托管 runner（标签 `self-hosted, linux, x64, snk-test`）上运行；`IMAGE_TAG` 取 commit SHA，强制 `AGENT_EXECUTION_ENABLED="false"`。
+  - 官方 `deploy/deploy.sh` 会叠加 `deploy/docker-compose.clis.yml` 挂载 `baw` / `gmgn-cli` 的 bind mount，并从主机耐久环境或 `RPC_ENV_FILE` 合并 RPC（不打印、不写入 Git）；许可图表资源经构建上下文打进前端镜像，也不进仓库。预发主机上的路径、RPC 与网关变量属于主机运行时配置，仓库只保留占位；缺必填项时官方 CD 按设计失败退出。
+  - 公开访问路径为 UI `/snk-onchain-agent/`、API `/snk-onchain-agent/api/v1/`（健康检查 `/snk-onchain-agent/api/v1/health`）；项目 `frontend` nginx 不占用宿主机 80，由现有共享入口网关接入且不得影响同机已有站点路径。
   - `push` 到 `main` 时由独立 job 明确拒绝（生产主机尚未指定，不会自动部署）；打开 `test` → `main` 的 Compare / PR 也不会触发发布。
-- **对照文件**：[`.github/workflows/cd.yml`](../.github/workflows/cd.yml)、[`deploy/deploy.sh`](../deploy/deploy.sh)、[`deploy/docker-compose.yml`](../deploy/docker-compose.yml)、[`deploy/hook-gateway.sh`](../deploy/hook-gateway.sh)、[`deploy/verify.sh`](../deploy/verify.sh)、[`deploy/api-entrypoint.sh`](../deploy/api-entrypoint.sh)、[`docs/agentTeam/DEPLOY.md`](./agentTeam/DEPLOY.md)。
+- **对照文件**：[`.github/workflows/cd.yml`](../.github/workflows/cd.yml)、[`deploy/deploy.sh`](../deploy/deploy.sh)、[`deploy/docker-compose.yml`](../deploy/docker-compose.yml)、[`deploy/docker-compose.clis.yml`](../deploy/docker-compose.clis.yml)、[`deploy/hook-gateway.sh`](../deploy/hook-gateway.sh)、[`deploy/verify.sh`](../deploy/verify.sh)、[`deploy/api-entrypoint.sh`](../deploy/api-entrypoint.sh)、[`deploy/README.md`](../deploy/README.md)、[`docs/agentTeam/DEPLOY.md`](./agentTeam/DEPLOY.md)。
 
 ```mermaid
 sequenceDiagram
@@ -67,17 +67,17 @@ sequenceDiagram
         TestRunner->>Deploy: Checkout 后执行 bash deploy/deploy.sh
         Deploy->>Deploy: 准备或复用 deploy/.env 数据库凭证（权限 600，拒绝占位口令）
         Deploy->>Deploy: 校验 AGENT_EXECUTION_ENABLED 关闭（开启则中止）
-        Deploy->>Deploy: 暂存精简 snk-tradingview-lib 构建上下文并确保 snk-ingress 网络
-        Deploy->>Compose: docker compose up -d --build --wait
+        Deploy->>Deploy: 合并主机 RPC、校验 CLI 目录，暂存精简图表资源构建上下文并确保 snk-ingress 网络
+        Deploy->>Compose: docker compose -f docker-compose.yml -f docker-compose.clis.yml up -d --build --wait
         Compose->>Compose: 启动 db（postgres:16-alpine）并等待健康
         Compose->>Compose: 启动 api（entrypoint 先执行 prisma migrate deploy 再启服务）
         Compose->>Compose: 启动 frontend（nginx 托管静态 H5 并挂载 snk-ingress）
         Compose-->>Deploy: 全部容器健康就绪
         Deploy->>Gateway: 执行 deploy/hook-gateway.sh（备份、写 extra 配置、更新根索引）
         Gateway->>Gateway: nginx -t 校验、nginx -s reload 并等待新 worker 生效
-        Gateway-->>Deploy: 共享网关已接入（不影响 /mark-six/）
+        Gateway-->>Deploy: 共享入口网关已接入（不影响同机已有站点路径）
         Deploy->>Verify: 执行 deploy/verify.sh（BASE_URL=http://127.0.0.1）
-        Verify->>Gateway: 校验根索引、/mark-six/、UI 200、旧 /mobile 308、API health 200
+        Verify->>Gateway: 校验根索引、同机已有站点路径、UI 200、旧 /mobile 308、API health 200、图表资源、官方报价与 CLI 挂载
         alt 校验通过
             Verify-->>Deploy: 全部断言通过
             Deploy-->>TestRunner: 部署完成
@@ -113,7 +113,7 @@ sequenceDiagram
     participant Dev as dev 分支
     participant Test as test 分支
     participant CD as GitHub CD
-    participant PreProd as 预发环境 192.168.142.130
+    participant PreProd as 预发环境（预发主机）
     participant Main as main 分支
 
     User->>Feat: 授权提交并推送短分支（已过岗位检查与三方审核）
@@ -243,9 +243,9 @@ sequenceDiagram
 
 ## 6. 预发 HTTP 请求路径
 
-- **触发条件**：浏览器访问预发公开入口 `http://192.168.142.130/snk-onchain-agent/` 及其同源 API `/snk-onchain-agent/api/v1/*`。
+- **触发条件**：浏览器访问预发公开入口 `http://<preprod-host>/snk-onchain-agent/` 及其同源 API `/snk-onchain-agent/api/v1/*`。
 - **核心边界**：
-  - 宿主机 80 端口由共享网关（`snk-mark-six-gateway-1`）统一对外服务；本项目 `frontend` 容器不绑定宿主机 80，通过 `snk-ingress` 网络别名 `onchain-agent-frontend-internal` 承接反代。
+  - 宿主机 80 端口由共享入口网关统一对外服务；本项目 `frontend` 容器不绑定宿主机 80，通过 `snk-ingress` 网络别名 `onchain-agent-frontend-internal` 承接反代。
   - `api` 与 `db` 仅在项目 `internal` 网络内通信，不暴露宿主机公网端口；`api` 容器监听 `0.0.0.0:9010`，`setup-app.ts` 仅放行 `APP_PUBLIC_ORIGIN` 对应 Host/Origin 以及容器内健康检查用 `127.0.0.1` / `localhost`。
 - **对照文件**：[`deploy/docker-compose.yml`](../deploy/docker-compose.yml)、[`deploy/nginx-location.conf`](../deploy/nginx-location.conf)、[`deploy/nginx.conf`](../deploy/nginx.conf)、[`deploy/Dockerfile.frontend`](../deploy/Dockerfile.frontend)、[`server/src/common/setup-app.ts`](../server/src/common/setup-app.ts)、[`docs/agentTeam/DEPLOY.md`](./agentTeam/DEPLOY.md)。
 
@@ -356,7 +356,7 @@ sequenceDiagram
   - 两条 Chainlink 喂价都在 BSC，响应固定 `source: "CHAINLINK"`、`quoteChain: "bsc"`；`bnbPriceUsd` / `solPriceUsd` 为字符串或 `null`，`fetchedAt` 为 ISO 时间。
   - 未配置 `BSC_RPC_URL` 返回 409 `TOKEN_RPC_UNSET`；RPC 已配置但两路均不可用返回 502 `NATIVE_PRICES_UNAVAILABLE`；单路失败时仍返回 200，失败字段为 `null`。
   - 不得用 DEX / GMGN 行情顶替官方价，也不得把 `null` 显示成 `0`。前端未连接时价格条只用该接口，`null` 或请求失败显示 `—`；已连接时优先使用持仓快照中的非空官方单价，缺失时再按资产回退到该公开接口。退出登录只清持仓查询缓存，保留公开官方价缓存。
-  - `BSC_RPC_URL` 属于主机运行时配置，不入库；官方 CD 不会自动带上 RPC，发布后如需官方价须在主机侧另行恢复。
+  - `BSC_RPC_URL` / `SOLANA_RPC_URL` 属于主机运行时配置，不入库；官方 CD 会从主机耐久环境或 `RPC_ENV_FILE` 合并进发布，缺必填项时按设计失败退出，无需发布后再另行恢复。
 - **对照文件**：[`server/src/modules/market/market-native-prices.service.ts`](../server/src/modules/market/market-native-prices.service.ts)、[`market.controller.ts`](../server/src/modules/market/market.controller.ts)、[`mobile/src/features/wallet/components/WalletNativePricePills.tsx`](../mobile/src/features/wallet/components/WalletNativePricePills.tsx)、[`mobile/src/features/wallet/hooks/useWalletData.ts`](../mobile/src/features/wallet/hooks/useWalletData.ts)、[`docs/API_CONTRACT.md`](./API_CONTRACT.md)。
 
 ```mermaid

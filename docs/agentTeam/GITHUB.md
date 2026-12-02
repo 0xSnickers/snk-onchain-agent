@@ -2,7 +2,7 @@
 
 ## 简介
 
-- 适用仓库：`/home/josen/0xSnickers/snk-onchain-agent`
+- 适用仓库：`0xSnickers/snk-onchain-agent`
 - 远程：`https://github.com/0xSnickers/snk-onchain-agent.git`
 - 生效日期：2026-11-29（Asia/Shanghai）
 - 本文是 git / GitHub / 环境管理的操作层。三方交叉审核、验收、红线、代班机制以 [`TEAM_WORKFLOW.md`](./TEAM_WORKFLOW.md) 为准，不在此重复展开。前端检查与职责见 [`DEV_GUIDE_FRONTEND_AGY.md`](./DEV_GUIDE_FRONTEND_AGY.md)，后端见 [`DEV_GUIDE_BACKEND_CODEX.md`](./DEV_GUIDE_BACKEND_CODEX.md)。

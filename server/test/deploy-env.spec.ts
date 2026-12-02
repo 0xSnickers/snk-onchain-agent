@@ -22,7 +22,7 @@ describe("deployment environment (isolated process environment)", () => {
     expect(readEnv().bind).toBe(bind);
   });
 
-  it.each(["localhost", "::", "192.168.142.130", "invalid"])(
+  it.each(["localhost", "::", "203.0.113.10", "invalid"])(
     "rejects unsupported APP_BIND=%s",
     (bind) => {
       process.env.APP_BIND = bind;
@@ -31,7 +31,7 @@ describe("deployment environment (isolated process environment)", () => {
   );
 
   it.each([
-    "http://192.168.142.130",
+    "http://203.0.113.10",
     "https://deploy.example",
     "https://deploy.example:9443",
   ])("accepts a public HTTP(S) origin %s", (origin) => {

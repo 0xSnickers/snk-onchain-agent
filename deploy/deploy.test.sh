@@ -68,7 +68,7 @@ POSTGRES_USER=snk
 POSTGRES_PASSWORD=dummy-db-secret-999
 POSTGRES_DB=snk_onchain
 DATABASE_URL=postgresql://snk:dummy-db-secret-999@db:5432/snk_onchain?schema=public
-APP_PUBLIC_ORIGIN=http://10.0.0.42
+APP_PUBLIC_ORIGIN=http://203.0.113.10
 GMGN_API_KEY=dummy-gmgn-secret-777
 EOF
   chmod 600 "$dir/durable/deploy/.env"
@@ -102,8 +102,8 @@ run_preflight() {
 }
 
 # 1. Bash syntax checks
-if bash -n "$REPO_ROOT/deploy/deploy.sh" "$REPO_ROOT/deploy/verify.sh"; then
-  ok "bash -n syntax check passes for deploy.sh and verify.sh"
+if bash -n "$REPO_ROOT/deploy/deploy.sh" "$REPO_ROOT/deploy/hook-gateway.sh" "$REPO_ROOT/deploy/verify.sh"; then
+  ok "bash -n syntax check passes for deploy.sh, hook-gateway.sh, and verify.sh"
 else
   bad "bash -n syntax check failed"
 fi
@@ -136,7 +136,7 @@ env_text="$(cat "$f1/repo/deploy/.env")"
 assert_contains "$env_text" "BSC_RPC_URL=https://bsc-rpc.invalid/secret-bsc-token-111" "merged BSC_RPC_URL into deploy/.env"
 assert_contains "$env_text" "SOLANA_RPC_URL=https://sol-rpc.invalid/secret-sol-token-222" "merged SOLANA_RPC_URL into deploy/.env"
 assert_contains "$env_text" "GMGN_API_KEY=dummy-gmgn-secret-777" "merged optional GMGN_API_KEY into deploy/.env"
-assert_contains "$env_text" "APP_PUBLIC_ORIGIN=http://10.0.0.42" "reused APP_PUBLIC_ORIGIN from durable env"
+assert_contains "$env_text" "APP_PUBLIC_ORIGIN=http://203.0.113.10" "reused APP_PUBLIC_ORIGIN from durable env"
 
 # 3. Happy path: RPC + host paths configured directly in durable .env (new-server pattern), no GMGN_API_KEY
 f2="$TMP_ROOT/case2"
@@ -146,6 +146,7 @@ POSTGRES_USER=snk
 POSTGRES_PASSWORD=dummy-db-secret-999
 POSTGRES_DB=snk_onchain
 DATABASE_URL=postgresql://snk:dummy-db-secret-999@db:5432/snk_onchain?schema=public
+APP_PUBLIC_ORIGIN=http://203.0.113.10
 BSC_RPC_URL=https://bsc-rpc.invalid/from-durable
 SOLANA_RPC_URL=https://sol-rpc.invalid/from-durable
 TV_ASSETS_DIR=$f2/tvassets
@@ -165,7 +166,36 @@ else
   ok "omits GMGN_API_KEY line when unset (preserves /root/.config/gmgn/.env)"
 fi
 
-# 4. Durable TV assets fallback (testhost pattern)
+# 3b. Placeholder APP_PUBLIC_ORIGIN rejected unless supplied via env or durable .env
+f2b="$TMP_ROOT/case2b"
+setup_fixture "$f2b"
+cat > "$f2b/durable/deploy/.env" <<EOF
+POSTGRES_USER=snk
+POSTGRES_PASSWORD=dummy-db-secret-999
+POSTGRES_DB=snk_onchain
+DATABASE_URL=postgresql://snk:dummy-db-secret-999@db:5432/snk_onchain?schema=public
+BSC_RPC_URL=https://bsc-rpc.invalid/from-durable
+SOLANA_RPC_URL=https://sol-rpc.invalid/from-durable
+TV_ASSETS_DIR=$f2b/tvassets
+CLI_HOST_PREFIX=$f2b/clis
+CLI_STATE_BAW_DIR=$f2b/cli-state/baw
+CLI_STATE_GMGN_DIR=$f2b/cli-state/gmgn
+EOF
+chmod 600 "$f2b/durable/deploy/.env"
+if out="$(run_preflight "$f2b")"; then
+  bad "expected failure when APP_PUBLIC_ORIGIN remains example placeholder"
+else
+  assert_contains "$out" "APP_PUBLIC_ORIGIN" "placeholder APP_PUBLIC_ORIGIN fails with clear error"
+  assert_contains "$out" "deploy/README.md" "placeholder APP_PUBLIC_ORIGIN error points to deploy/README.md"
+fi
+if out="$(run_preflight "$f2b" APP_PUBLIC_ORIGIN="http://203.0.113.20")"; then
+  ok "APP_PUBLIC_ORIGIN from process environment overrides placeholder"
+  assert_contains "$(cat "$f2b/repo/deploy/.env")" "APP_PUBLIC_ORIGIN=http://203.0.113.20" "merged APP_PUBLIC_ORIGIN from process env"
+else
+  bad "expected process env APP_PUBLIC_ORIGIN to succeed: $out"
+fi
+
+# 4. Durable TV assets fallback (durable host checkout pattern)
 f3="$TMP_ROOT/case3"
 setup_fixture "$f3"
 mkdir -p "$f3/durable/mobile/public/tradingview/charting_library"
@@ -175,9 +205,9 @@ if out="$(run_preflight "$f3" \
   CLI_HOST_PREFIX="$f3/clis" \
   CLI_STATE_BAW_DIR="$f3/cli-state/baw" \
   CLI_STATE_GMGN_DIR="$f3/cli-state/gmgn")"; then
-  ok "testhost durable TV assets fallback succeeds"
+  ok "durable host TV assets fallback succeeds"
 else
-  bad "testhost durable TV assets fallback failed: $out"
+  bad "durable host TV assets fallback failed: $out"
 fi
 
 # 5. Failure: missing TV assets everywhere
@@ -322,10 +352,15 @@ while [[ $# -gt 0 ]]; do
 done
 write_resp() {
   local code="$1" ct="$2" body="$3"
-  [[ -n "$out_file" && "$out_file" != "/dev/null" ]] && printf '%s' "$body" > "$out_file"
+  if [[ -n "$out_file" ]]; then
+    [[ "$out_file" != "/dev/null" ]] && printf '%s' "$body" > "$out_file"
+  elif [[ -z "$write_fmt" ]]; then
+    printf '%s' "$body"
+    return
+  fi
   if [[ "$write_fmt" == *content_type* ]]; then
     printf '%s\t%s' "$code" "$ct"
-  else
+  elif [[ -n "$write_fmt" ]]; then
     printf '%s' "$code"
   fi
 }
@@ -352,8 +387,19 @@ case "$url" in
   *"/snk-onchain-agent/api/v1/health") write_resp 200 "application/json" '{"status":"ok"}' ;;
   *"/snk-onchain-agent/mobile"|*"/snk-onchain-agent/mobile/") write_resp 308 "text/html" "" ;;
   *"/snk-onchain-agent/") write_resp 200 "text/html" "<html>ui</html>" ;;
-  *"/mark-six/") write_resp 200 "text/html" "<html>mark-six</html>" ;;
-  *"/") write_resp 200 "text/plain" "Available projects: /mark-six/, /snk-onchain-agent/" ;;
+  *"/existing-app/")
+    case "${MOCK_SIBLING_MODE:-ok}" in
+      ok) write_resp 200 "text/html" "<html>existing-app</html>" ;;
+      bad_502) write_resp 502 "text/html" "bad gateway" ;;
+      bad_404) write_resp 404 "text/html" "not found" ;;
+    esac
+    ;;
+  *"/")
+    case "${MOCK_INDEX_MODE:-ok}" in
+      ok) write_resp 200 "text/plain" "Available projects: /existing-app/, /snk-onchain-agent/" ;;
+      missing_sibling) write_resp 200 "text/plain" "Available projects: /snk-onchain-agent/" ;;
+    esac
+    ;;
   *) write_resp 404 "text/plain" "not found" ;;
 esac
 EOF
@@ -365,8 +411,13 @@ case "$1" in
     [[ "${MOCK_DOCKER_MODE:-ok}" == "no_container" ]] && exit 0
     echo "abc123api"
     ;;
+  network)
+    exit 0
+    ;;
   inspect)
-    if [[ "${MOCK_DOCKER_MODE:-ok}" == "missing_mount" ]]; then
+    if [[ "$*" == *"NetworkSettings.Networks"* ]]; then
+      printf '{"snk-ingress":{}}\n'
+    elif [[ "${MOCK_DOCKER_MODE:-ok}" == "missing_mount" ]]; then
       printf '/var/lib/snk-cli-state/baw\n/root/.config/gmgn\n'
     else
       printf '/opt/snk-clis\n/var/lib/snk-cli-state/baw\n/root/.config/gmgn\n'
@@ -381,16 +432,43 @@ EOF
 chmod +x "$mock_bin/curl" "$mock_bin/docker"
 
 run_verify_mock() {
-  env PATH="$mock_bin:$PATH" BASE_URL="http://mock.local" "$@" bash "$REPO_ROOT/deploy/verify.sh" 2>&1
+  env -i PATH="$mock_bin:$PATH" BASE_URL="http://mock.local" "$@" bash "$REPO_ROOT/deploy/verify.sh" 2>&1
 }
 
-if out="$(run_verify_mock)"; then
-  ok "verify.sh passes when all checks are healthy"
+if out="$(run_verify_mock GATEWAY_PROTECTED_PATHS="/existing-app/")"; then
+  ok "verify.sh passes when all checks and configured GATEWAY_PROTECTED_PATHS are healthy"
+  assert_contains "$out" "OK   /existing-app/ -> 200" "verify.sh smoke-checks configured protected path"
   assert_contains "$out" "OK   tradingview js" "verify.sh reports tradingview js OK"
   assert_contains "$out" "bnb=612.5 sol=148.2" "verify.sh reports native prices summary"
   assert_contains "$out" "OK   api cli mounts" "verify.sh reports api cli mounts OK"
 else
   bad "verify.sh failed in healthy mock: $out"
+fi
+
+if out="$(run_verify_mock GATEWAY_PROTECTED_PATHS="/existing-app/" MOCK_SIBLING_MODE=bad_502)"; then
+  bad "verify.sh should fail when protected sibling location returns 502"
+else
+  assert_contains "$out" "FAIL /existing-app/ returned 502" "verify.sh catches 502 on protected sibling location"
+fi
+
+if out="$(run_verify_mock GATEWAY_PROTECTED_PATHS="/existing-app/" MOCK_INDEX_MODE=missing_sibling)"; then
+  bad "verify.sh should fail when root index drops a protected sibling path"
+else
+  assert_contains "$out" "FAIL root index no longer lists /existing-app/" "verify.sh catches missing protected path in root index"
+fi
+
+if out="$(run_verify_mock MOCK_SIBLING_MODE=bad_404)"; then
+  bad "verify.sh should fail when auto-discovered sibling path in root index returns 404"
+else
+  assert_contains "$out" "FAIL /existing-app/ returned 404" "verify.sh auto-discovers and probes sibling paths advertised in root index"
+fi
+
+verify_env="$TMP_ROOT/verify-durable.env"
+printf 'GATEWAY_PROTECTED_PATHS=/existing-app/\n' > "$verify_env"
+if out="$(run_verify_mock EXISTING_ENV_FILE="$verify_env" MOCK_INDEX_MODE=missing_sibling)"; then
+  bad "verify.sh should load GATEWAY_PROTECTED_PATHS from EXISTING_ENV_FILE"
+else
+  assert_contains "$out" "FAIL root index no longer lists /existing-app/" "verify.sh reads GATEWAY_PROTECTED_PATHS from durable EXISTING_ENV_FILE"
 fi
 
 if out="$(run_verify_mock MOCK_PRICES_MODE=sol_null)"; then
@@ -459,6 +537,84 @@ if out="$(run_verify_mock MOCK_DOCKER_MODE=missing_bin)"; then
   bad "verify.sh should fail when API container misses executable CLI binaries"
 else
   assert_contains "$out" "FAIL api cli mounts" "verify.sh catches non-executable API CLI binaries"
+fi
+
+# 13. hook-gateway.sh offline coexistence & guard tests (mocked docker + curl)
+gw_dir="$TMP_ROOT/gateway-case"
+mkdir -p "$gw_dir/extra" "$gw_dir/backups"
+cat > "$gw_dir/nginx.conf" <<'EOF'
+server {
+    listen 80;
+    resolver 127.0.0.11;
+
+    location /existing-app/ {
+        proxy_pass http://existing-app-internal:80;
+    }
+
+    include /etc/nginx/gateway-extra/*.conf;
+
+    location = / {
+        default_type text/plain;
+        return 200 "Available projects: /existing-app/\n";
+    }
+}
+EOF
+
+if out="$(env -i PATH="$mock_bin:$PATH" bash "$REPO_ROOT/deploy/hook-gateway.sh" 2>&1)"; then
+  bad "hook-gateway.sh should fail when required gateway env vars are unset"
+else
+  assert_contains "$out" "GATEWAY_NGINX_CONF" "hook-gateway.sh names missing GATEWAY_NGINX_CONF"
+  assert_contains "$out" "deploy/README.md" "hook-gateway.sh missing var error points to deploy/README.md"
+fi
+
+if out="$(env -i PATH="$mock_bin:$PATH" \
+  GATEWAY_NGINX_CONF="$gw_dir/nginx.conf" \
+  GATEWAY_CONTAINER="shared-gateway-mock" \
+  GATEWAY_EXTRA="$gw_dir/extra" \
+  BACKUP_ROOT="$gw_dir/backups" \
+  GATEWAY_PROTECTED_PATHS="/existing-app/" \
+  GATEWAY_LOCAL_URL="http://mock.local" \
+  bash "$REPO_ROOT/deploy/hook-gateway.sh" 2>&1)"; then
+  ok "hook-gateway.sh succeeds in include mode with configurable protected path"
+  conf_after="$(cat "$gw_dir/nginx.conf")"
+  assert_contains "$conf_after" "location /existing-app/" "hook-gateway.sh preserves pre-existing sibling location"
+  assert_contains "$conf_after" 'Available projects: /existing-app/, /snk-onchain-agent/\n' "hook-gateway.sh appends /snk-onchain-agent/ to root index"
+  assert_not_contains "$conf_after" "# BEGIN snk-onchain-agent" "hook-gateway.sh keeps location block out of main nginx.conf in include mode"
+  assert_contains "$(cat "$gw_dir/extra/snk-onchain-agent.conf")" "location /snk-onchain-agent/" "hook-gateway.sh writes extra location snippet"
+else
+  bad "hook-gateway.sh include mode failed: $out"
+fi
+
+if out="$(env -i PATH="$mock_bin:$PATH" \
+  GATEWAY_NGINX_CONF="$gw_dir/nginx.conf" \
+  GATEWAY_CONTAINER="shared-gateway-mock" \
+  GATEWAY_EXTRA="$gw_dir/extra" \
+  BACKUP_ROOT="$gw_dir/backups" \
+  GATEWAY_PROTECTED_PATHS="/missing-app/" \
+  GATEWAY_LOCAL_URL="http://mock.local" \
+  bash "$REPO_ROOT/deploy/hook-gateway.sh" 2>&1)"; then
+  bad "hook-gateway.sh should refuse to write when a protected location is missing"
+else
+  assert_contains "$out" "protected location /missing-app/ missing" "hook-gateway.sh refuses to write if protected location is absent"
+fi
+
+gw_env="$gw_dir/durable.env"
+cat > "$gw_env" <<EOF
+GATEWAY_NGINX_CONF=$gw_dir/nginx.conf
+GATEWAY_CONTAINER=shared-gateway-mock
+GATEWAY_EXTRA=$gw_dir/extra
+BACKUP_ROOT=$gw_dir/backups
+GATEWAY_PROTECTED_PATHS=/existing-app/
+GATEWAY_ROOT_INDEX_PROJECTS=/existing-app/, /other-app/
+EOF
+if out="$(env -i PATH="$mock_bin:$PATH" \
+  EXISTING_ENV_FILE="$gw_env" \
+  GATEWAY_LOCAL_URL="http://mock.local" \
+  bash "$REPO_ROOT/deploy/hook-gateway.sh" 2>&1)"; then
+  ok "hook-gateway.sh loads gateway settings from durable EXISTING_ENV_FILE"
+  assert_contains "$(cat "$gw_dir/nginx.conf")" 'Available projects: /existing-app/, /other-app/, /snk-onchain-agent/\n' "hook-gateway.sh applies GATEWAY_ROOT_INDEX_PROJECTS while preserving /snk-onchain-agent/"
+else
+  bad "hook-gateway.sh via EXISTING_ENV_FILE failed: $out"
 fi
 
 echo "Summary: $pass passed, $fail failed"

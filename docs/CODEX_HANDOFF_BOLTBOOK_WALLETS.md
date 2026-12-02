@@ -127,7 +127,7 @@ Registry（Grok 沙箱）：`/home/box/.baw-profiles/registry.json`（schema `ag
 
 ### C. 本机工程
 
-- 账本：`/Users/chuizi/josen/0xSnickers/snk-onchain-agent/data/baw-free-mints.json`
+- 账本：`data/baw-free-mints.json`（仓库内相对路径）
 - 架构：`docs/MULTI_WALLET_DETECTION_EXECUTION.md`
 - 参考实现：GitHub `bnbxcs/TMTN`（本地 trenches；`LIVE_TRADE=1` 才真交易）
 
@@ -147,7 +147,7 @@ Registry（Grok 沙箱）：`/home/box/.baw-profiles/registry.json`（schema `ag
 
 ---
 
-## 6. 用户偏好（Jay Stephen）
+## 6. 用户偏好
 
 - 时区：Asia/Shanghai  
 - 语言：zh-Hans  

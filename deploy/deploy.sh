@@ -11,17 +11,21 @@ init_deploy_defaults() {
   ENV_FILE="$REPO/deploy/.env"
   ENV_EXAMPLE="$REPO/deploy/.env.example"
   IMAGE_TAG="${IMAGE_TAG:-local}"
-  GATEWAY_NGINX_CONF="${GATEWAY_NGINX_CONF:-/home/josen/snk-mark-six/nginx.conf}"
-  GATEWAY_CONTAINER="${GATEWAY_CONTAINER:-snk-mark-six-gateway-1}"
+  GATEWAY_NGINX_CONF="${GATEWAY_NGINX_CONF:-}"
+  GATEWAY_CONTAINER="${GATEWAY_CONTAINER:-}"
+  GATEWAY_EXTRA="${GATEWAY_EXTRA:-}"
+  BACKUP_ROOT="${BACKUP_ROOT:-}"
+  GATEWAY_PROTECTED_PATHS="${GATEWAY_PROTECTED_PATHS:-}"
+  GATEWAY_ROOT_INDEX_PROJECTS="${GATEWAY_ROOT_INDEX_PROJECTS:-}"
   STAGE_ROOT="${STAGE_ROOT:-/tmp/snk-onchain-agent-tvlib}"
-  # Durable host env (outside ephemeral Actions runner workdirs).
-  EXISTING_ENV_FILE="${EXISTING_ENV_FILE:-/home/josen/0xSnickers/snk-onchain-agent/deploy/.env}"
-  DEFAULT_RPC_ENV_FILE="${DEFAULT_RPC_ENV_FILE:-/home/josen/0xSnickers/snk-onchain-agent-recovery/api-rpc.env}"
-  DEFAULT_CLI_HOST_PREFIX="${DEFAULT_CLI_HOST_PREFIX:-/home/josen/snk-testhost-clis}"
-  DEFAULT_CLI_STATE_BAW_DIR="${DEFAULT_CLI_STATE_BAW_DIR:-/home/josen/snk-testhost-cli-state/baw}"
-  DEFAULT_CLI_STATE_GMGN_DIR="${DEFAULT_CLI_STATE_GMGN_DIR:-/home/josen/snk-testhost-cli-state/gmgn}"
-  HOST_TVLIB_ROOT="${HOST_TVLIB_ROOT-/home/josen/0xSnickers/snk-tradingview-lib}"
-  HOST_TVLIB_ASSETS_DIR="${HOST_TVLIB_ASSETS_DIR-/home/josen/0xSnickers/snk-tradingview-lib/vendor/tradingview/v28.3}"
+  # Optional durable host env outside ephemeral Actions runner workdirs (supply via host env).
+  EXISTING_ENV_FILE="${EXISTING_ENV_FILE:-}"
+  DEFAULT_RPC_ENV_FILE="${DEFAULT_RPC_ENV_FILE:-}"
+  DEFAULT_CLI_HOST_PREFIX="${DEFAULT_CLI_HOST_PREFIX:-}"
+  DEFAULT_CLI_STATE_BAW_DIR="${DEFAULT_CLI_STATE_BAW_DIR:-}"
+  DEFAULT_CLI_STATE_GMGN_DIR="${DEFAULT_CLI_STATE_GMGN_DIR:-}"
+  HOST_TVLIB_ROOT="${HOST_TVLIB_ROOT:-}"
+  HOST_TVLIB_ASSETS_DIR="${HOST_TVLIB_ASSETS_DIR:-}"
   if [[ -z "${DURABLE_TV_ASSETS_DIR+x}" ]]; then
     if [[ -n "$EXISTING_ENV_FILE" ]]; then
       DURABLE_TV_ASSETS_DIR="$(dirname "$(dirname "$EXISTING_ENV_FILE")")/mobile/public/tradingview"
@@ -69,13 +73,15 @@ resolve_setting() {
 }
 
 stage_tvlib() {
-  local dest="$1" src=""
-  if [[ -n "${TVLIB_ROOT:-}" && -d "$TVLIB_ROOT/packages/react" ]]; then
-    src="$TVLIB_ROOT"
+  local dest="$1" src="" tvlib_root="" host_tvlib_root=""
+  tvlib_root="$(resolve_setting TVLIB_ROOT "")"
+  host_tvlib_root="$(resolve_setting HOST_TVLIB_ROOT "")"
+  if [[ -n "$tvlib_root" && -d "$tvlib_root/packages/react" ]]; then
+    src="$tvlib_root"
   elif [[ -d "$REPO/../snk-tradingview-lib/packages/react" ]]; then
     src="$(cd "$REPO/../snk-tradingview-lib" && pwd)"
-  elif [[ -n "$HOST_TVLIB_ROOT" && -d "$HOST_TVLIB_ROOT/packages/react" ]]; then
-    src="$HOST_TVLIB_ROOT"
+  elif [[ -n "$host_tvlib_root" && -d "$host_tvlib_root/packages/react" ]]; then
+    src="$host_tvlib_root"
   elif [[ -d "$REPO/deploy/vendor/snk-tradingview-lib/packages/react" ]]; then
     src="$REPO/deploy/vendor/snk-tradingview-lib"
   else
@@ -98,7 +104,7 @@ stage_tvlib() {
 }
 
 resolve_tv_assets() {
-  local explicit="" candidate="" found=""
+  local explicit="" candidate="" found="" tvlib_root="" host_tvlib_assets=""
   explicit="$(resolve_setting TV_ASSETS_DIR "")"
   if [[ -z "$explicit" && -n "${TV_ASSETS_CONTEXT:-}" ]]; then
     explicit="$TV_ASSETS_CONTEXT"
@@ -115,11 +121,13 @@ resolve_tv_assets() {
     return 0
   fi
 
+  tvlib_root="$(resolve_setting TVLIB_ROOT "")"
+  host_tvlib_assets="$(resolve_setting HOST_TVLIB_ASSETS_DIR "")"
   local candidates=("$REPO/mobile/public/tradingview")
-  [[ -n "${TVLIB_ROOT:-}" ]] && candidates+=("$TVLIB_ROOT/vendor/tradingview/v28.3")
+  [[ -n "$tvlib_root" ]] && candidates+=("$tvlib_root/vendor/tradingview/v28.3")
   candidates+=("$REPO/../snk-tradingview-lib/vendor/tradingview/v28.3")
   [[ -n "$DURABLE_TV_ASSETS_DIR" ]] && candidates+=("$DURABLE_TV_ASSETS_DIR")
-  [[ -n "$HOST_TVLIB_ASSETS_DIR" ]] && candidates+=("$HOST_TVLIB_ASSETS_DIR")
+  [[ -n "$host_tvlib_assets" ]] && candidates+=("$host_tvlib_assets")
 
   for candidate in "${candidates[@]}"; do
     if [[ -n "$candidate" && -f "$candidate/$TV_ASSETS_SENTINEL" ]]; then
@@ -266,6 +274,7 @@ rpc_path = Path(sys.argv[3]) if sys.argv[3] else None
 rpc_explicit = sys.argv[4] == "1"
 
 REQUIRED_RPC = ("BSC_RPC_URL", "SOLANA_RPC_URL")
+REQUIRED_ORIGIN = ("APP_PUBLIC_ORIGIN",)
 OPTIONAL_KEYS = ("GMGN_API_KEY",)
 PLACEHOLDERS = {"", "change-me", "replace-me", "your-rpc-url", "your-api-key"}
 
@@ -274,7 +283,7 @@ def clean(v):
 
 def is_real(v):
     c = clean(v)
-    return bool(c) and c.lower() not in PLACEHOLDERS and not (c.startswith("<") and c.endswith(">"))
+    return bool(c) and c.lower() not in PLACEHOLDERS and "<" not in c and ">" not in c
 
 def parse_env(path):
     if not path or not path.is_file():
@@ -297,6 +306,18 @@ def valid_rpc(key, raw):
         return u.scheme == "https" or u.hostname in ("localhost", "127.0.0.1")
     return True
 
+def valid_origin(raw):
+    c = clean(raw)
+    try:
+        u = urlparse(c)
+    except ValueError:
+        return False
+    if u.scheme not in ("http", "https") or not u.hostname:
+        return False
+    if u.username or u.password or u.path or u.params or u.query or u.fragment:
+        return False
+    return True
+
 dest_real = dest_path.resolve()
 sources = []
 def add_source(label, path):
@@ -314,7 +335,7 @@ sources.append(("process environment", os.environ))
 current = parse_env(dest_path)
 updates = {}
 merged_from = {}
-for key in (*REQUIRED_RPC, *OPTIONAL_KEYS):
+for key in (*REQUIRED_ORIGIN, *REQUIRED_RPC, *OPTIONAL_KEYS):
     if is_real(current.get(key, "")):
         continue
     for label, src_map in sources:
@@ -350,6 +371,14 @@ if updates:
         print(f"merged runtime env keys ({', '.join(keys)}) from {label} into {dest_path}")
 
 final = parse_env(dest_path)
+origin_val = final.get("APP_PUBLIC_ORIGIN", "")
+if not is_real(origin_val) or not valid_origin(origin_val):
+    sys.stderr.write(
+        "missing or invalid APP_PUBLIC_ORIGIN (must be an HTTP(S) origin such as http://<host> without a path).\n"
+        "Set APP_PUBLIC_ORIGIN in host deploy/.env or process environment (see deploy/README.md).\n"
+    )
+    sys.exit(1)
+
 missing_rpc = [k for k in REQUIRED_RPC if not is_real(final.get(k, ""))]
 if missing_rpc:
     hint = f" (configured RPC_ENV_FILE={rpc_path} not found)" if rpc_explicit and rpc_path and not rpc_path.is_file() else ""
@@ -391,7 +420,7 @@ prepare_env_file() {
     fi
     if [[ "$reused" -eq 0 ]]; then
       if pg_volume_exists; then
-        echo "refusing to generate a new database password: volume $PG_VOLUME_NAME already exists, but no reusable host env was found at $EXISTING_ENV_FILE" >&2
+        echo "refusing to generate a new database password: volume $PG_VOLUME_NAME already exists, but no reusable host env was found (EXISTING_ENV_FILE=${EXISTING_ENV_FILE:-<unset>}; see deploy/README.md)" >&2
         rm -f "$ENV_FILE"
         exit 1
       fi
@@ -432,14 +461,53 @@ END_ENV_PY
   fi
 }
 
+resolve_and_validate_gateway() {
+  GATEWAY_NGINX_CONF="$(resolve_setting GATEWAY_NGINX_CONF "")"
+  GATEWAY_CONTAINER="$(resolve_setting GATEWAY_CONTAINER "")"
+  GATEWAY_EXTRA="$(resolve_setting GATEWAY_EXTRA "")"
+  BACKUP_ROOT="$(resolve_setting BACKUP_ROOT "/tmp/snk-onchain-agent-deploy-backups")"
+  GATEWAY_PROTECTED_PATHS="$(resolve_setting GATEWAY_PROTECTED_PATHS "")"
+  GATEWAY_ROOT_INDEX_PROJECTS="$(resolve_setting GATEWAY_ROOT_INDEX_PROJECTS "")"
+
+  local missing=0
+  if [[ -z "$GATEWAY_NGINX_CONF" ]]; then
+    echo "missing required GATEWAY_NGINX_CONF; set it in host env or durable deploy/.env (see deploy/README.md)" >&2
+    missing=1
+  fi
+  if [[ -z "$GATEWAY_CONTAINER" ]]; then
+    echo "missing required GATEWAY_CONTAINER; set it in host env or durable deploy/.env (see deploy/README.md)" >&2
+    missing=1
+  fi
+  if [[ -z "$GATEWAY_EXTRA" ]]; then
+    echo "missing required GATEWAY_EXTRA; set it in host env or durable deploy/.env (see deploy/README.md)" >&2
+    missing=1
+  fi
+  if [[ "$missing" -ne 0 ]]; then
+    exit 1
+  fi
+  export GATEWAY_NGINX_CONF GATEWAY_CONTAINER GATEWAY_EXTRA BACKUP_ROOT \
+    GATEWAY_PROTECTED_PATHS GATEWAY_ROOT_INDEX_PROJECTS EXISTING_ENV_FILE
+}
+
 restore_gateway() {
-  local backup_conf="$1"
-  if [[ -z "$backup_conf" || ! -f "$backup_conf" ]]; then
+  local backup_path="$1"
+  if [[ -z "$backup_path" ]]; then
     echo "no gateway backup to restore" >&2
     return 1
   fi
-  echo "restoring gateway nginx from $backup_conf" >&2
-  cp -a "$backup_conf" "$GATEWAY_NGINX_CONF"
+  if [[ -d "$backup_path" && -f "$backup_path/nginx.conf" ]]; then
+    echo "restoring gateway files from $backup_path" >&2
+    cp -a "$backup_path/nginx.conf" "$GATEWAY_NGINX_CONF"
+    if [[ -n "${GATEWAY_EXTRA:-}" && -f "$backup_path/snk-onchain-agent.conf" ]]; then
+      cp -a "$backup_path/snk-onchain-agent.conf" "$GATEWAY_EXTRA/snk-onchain-agent.conf"
+    fi
+  elif [[ -f "$backup_path" ]]; then
+    echo "restoring gateway nginx from $backup_path" >&2
+    cp -a "$backup_path" "$GATEWAY_NGINX_CONF"
+  else
+    echo "no gateway backup to restore" >&2
+    return 1
+  fi
   if docker exec "$GATEWAY_CONTAINER" nginx -t; then
     docker exec "$GATEWAY_CONTAINER" nginx -s reload
     echo "restored and reloaded gateway from backup"
@@ -482,6 +550,8 @@ main() {
     return 0
   fi
 
+  resolve_and_validate_gateway
+
   docker network inspect snk-ingress >/dev/null 2>&1 || docker network create snk-ingress >/dev/null
   docker compose -f "$COMPOSE_FILE" -f "$COMPOSE_CLIS_FILE" up -d --build --wait
 
@@ -509,7 +579,7 @@ main() {
   fi
 
   public_origin="$(read_env_key "$ENV_FILE" APP_PUBLIC_ORIGIN)"
-  public_origin="${public_origin:-http://192.168.142.130}"
+  public_origin="${public_origin:-http://<preprod-host>}"
   echo "deploy finished for IMAGE_TAG=$IMAGE_TAG"
   echo "public path: ${public_origin%/}/snk-onchain-agent/"
 }
