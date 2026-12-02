@@ -1,5 +1,5 @@
 import { Text } from 'react-native';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { usePathname } from 'expo-router';
 import { activityApi } from '@/features/activity/api/activityApi';
 import { ActivityLogView } from '@/features/activity/components/ActivityLogView';
@@ -192,10 +192,15 @@ describe('Top-bar single-chain dropdown across VaultHeader pages', () => {
 
     // Switching top-bar chain dropdown to Solana filters wallet ledger to Solana while keeping Agent runs visible
     await fireEvent.press(screen.getByTestId('chain-dropdown-trigger'));
-    await fireEvent.press(screen.getByTestId('chain-dropdown-option-solana'));
+    await act(async () => {
+      await fireEvent.press(screen.getByTestId('chain-dropdown-option-solana'));
+    });
     expect(useWalletUiStore.getState().activeChain).toBe('solana');
     expect(screen.getByTestId('chain-dropdown-label').props.children).toBe('Solana');
-    await waitFor(() => expect(screen.queryByText('MINT')).toBeNull());
-    expect(screen.getByText('FREE_MINT')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByTestId('activity-page-loading')).toBeNull();
+      expect(screen.queryByText('MINT')).toBeNull();
+      expect(screen.getByText('FREE_MINT')).toBeTruthy();
+    });
   });
 });

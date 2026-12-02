@@ -2,6 +2,7 @@ export { walletApi, type HealthResult } from './api/walletApi';
 export {
   useAgentConfigQuery,
   useHealthQuery,
+  useMarketNativePricesQuery,
   useWalletHoldingsQuery,
   useWalletIdentityQuery,
   useWalletSigninMutation,

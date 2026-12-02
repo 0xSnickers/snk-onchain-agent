@@ -2,7 +2,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { MarketChain } from '@snk/contracts';
-import { ChainIcon } from '@/components/ui/ChainIcon';
 import { MaterialSymbol } from '@/components/ui/MaterialSymbol';
 import { useQuickBuyLauncher } from '@/features/market/hooks/useQuickBuyLauncher';
 import { tabularNumStyle, webBlurOrb, webGlow, webGradient } from '@/theme/cyberStyles';
@@ -11,11 +10,16 @@ import { shortAddress } from '@/utils/format';
 import { copyText } from '@/utils/platform';
 import { useWalletUiStore } from '../store/walletUiStore';
 import type { EffectiveConnectState } from '../utils/bawConnect';
+import type { NativePricesErrorKind } from '../utils/nativePrices';
+import { WalletNativePricePills } from './WalletNativePricePills';
 
 interface WalletHeroCardProps {
   totalUsd: string;
   bnbPriceUsd: string;
   solPriceUsd: string;
+  nativePricesErrorKind?: NativePricesErrorKind | null;
+  isRetryingNativePrices?: boolean;
+  onRetryNativePrices?: () => void;
   address: string | undefined;
   isConnected: boolean;
   effectiveState: EffectiveConnectState;
@@ -36,6 +40,9 @@ export function WalletHeroCard({
   totalUsd,
   bnbPriceUsd,
   solPriceUsd,
+  nativePricesErrorKind = null,
+  isRetryingNativePrices = false,
+  onRetryNativePrices,
   address,
   isConnected,
   effectiveState,
@@ -150,64 +157,13 @@ export function WalletHeroCard({
         </View>
       </View>
 
-      <View
-        testID="wallet-native-prices"
-        style={[
-          styles.nativePriceSection,
-          { borderTopColor: colors.hairline, paddingTop: spacing.sm },
-        ]}
-      >
-        <View style={styles.nativePriceRow}>
-          <View
-            testID="wallet-native-price-bnb"
-            style={[
-              styles.nativePricePill,
-              {
-                backgroundColor: colors.surfaceHigh,
-                borderColor: colors.hairlinePrimary,
-                borderRadius: radius.md,
-              },
-            ]}
-          >
-            <ChainIcon chain="bsc" size={14} rounded testID="wallet-native-price-bnb-icon" />
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.nativePriceText,
-                tabularNumStyle,
-                { color: colors.foreground, fontFamily: fonts.mono },
-              ]}
-            >
-              <Text style={[styles.nativePriceSymbol, { color: colors.outline }]}>BNB</Text>
-              {` ${bnbPriceUsd}`}
-            </Text>
-          </View>
-          <View
-            testID="wallet-native-price-sol"
-            style={[
-              styles.nativePricePill,
-              {
-                backgroundColor: colors.surfaceHigh,
-                borderColor: colors.hairlinePrimary,
-                borderRadius: radius.md,
-              },
-            ]}
-          >
-            <ChainIcon chain="solana" size={14} rounded testID="wallet-native-price-sol-icon" />
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.nativePriceText,
-                tabularNumStyle,
-                { color: colors.foreground, fontFamily: fonts.mono },
-              ]}
-            >
-              <Text style={[styles.nativePriceSymbol, { color: colors.outline }]}>SOL</Text>
-              {` ${solPriceUsd}`}
-            </Text>
-          </View>
-        </View>
-      </View>
+      <WalletNativePricePills
+        bnbPriceUsd={bnbPriceUsd}
+        solPriceUsd={solPriceUsd}
+        errorKind={nativePricesErrorKind}
+        isRetrying={isRetryingNativePrices}
+        onRetry={onRetryNativePrices}
+      />
 
       <View style={styles.actionGrid}>
         {QUICK_ACTIONS.map((act) => (
@@ -270,20 +226,6 @@ const styles = StyleSheet.create({
   heroBalanceCol: { flex: 1, gap: 3 },
   heroAmount: { fontSize: 32, fontWeight: '700', letterSpacing: -0.6 },
   heroSubnote: { fontSize: 10.5 },
-  nativePriceSection: { borderTopWidth: 1, gap: 6, zIndex: 1 },
-  nativePriceRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  nativePricePill: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    minWidth: 0,
-  },
-  nativePriceText: { fontSize: 12, fontWeight: '700', flexShrink: 1 },
-  nativePriceSymbol: { fontSize: 11, fontWeight: '600' },
   actionGrid: { flexDirection: 'row', gap: 9, paddingTop: 4, zIndex: 1 },
   actionTile: { flex: 1, paddingVertical: 11, alignItems: 'center', justifyContent: 'center', gap: 6 },
   actionIconCircle: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },

@@ -1,6 +1,7 @@
 import type {
   AgentConfig,
   MarketChain,
+  MarketNativePrices,
   WalletHoldings,
   WalletIdentity,
   WalletStatus,
@@ -28,5 +29,7 @@ export const walletApi = {
       ...(chain ? { params: { chain } } : {}),
       timeout: WALLET_READ_TIMEOUT_MS,
     }),
+  nativePrices: () =>
+    http.get<MarketNativePrices>('/market/native-prices', { timeout: WALLET_READ_TIMEOUT_MS }),
   agentConfig: () => http.get<AgentConfig>('/agent/config', { timeout: WALLET_READ_TIMEOUT_MS }),
 };

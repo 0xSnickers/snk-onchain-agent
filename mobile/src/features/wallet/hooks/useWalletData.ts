@@ -8,11 +8,19 @@ import { shouldPollWalletStatus } from '../utils/bawConnect';
 export const WALLET_HOLDINGS_STALE_TIME_MS = 180_000;
 /** 足够长的缓存保留时间（30 分钟），确保后续 refetch 失败时仍保留上次成功快照。 */
 export const WALLET_HOLDINGS_GC_TIME_MS = 30 * 60_000;
+/** 对齐后端 Chainlink BNB/USD 进程内缓存（45 秒），避免短周期重复打公开官方价接口。 */
+export const NATIVE_PRICES_STALE_TIME_MS = 45_000;
 
 export function shouldRetryWalletHoldings(failureCount: number, error: unknown): boolean {
   const status = (error as AppApiError | undefined)?.status;
   if (status !== undefined && status >= 400 && status < 500) return false;
   return failureCount < 2;
+}
+
+export function shouldRetryNativePrices(failureCount: number, error: unknown): boolean {
+  const status = (error as AppApiError | undefined)?.status;
+  if (status !== undefined && status >= 400 && status < 500) return false;
+  return failureCount < 1;
 }
 
 export function walletHoldingsRetryDelay(attemptIndex: number): number {
@@ -28,6 +36,7 @@ export const walletKeys = {
     [...walletKeys.all, 'identity', walletScope ?? 'default'] as const,
   holdings: (chain?: MarketChain, scope?: string) =>
     [...walletKeys.all, 'holdings', chain ?? 'default', scope ?? 'connected'] as const,
+  nativePrices: () => ['market', 'native-prices'] as const,
 };
 
 export function useHealthQuery() {
@@ -81,6 +90,20 @@ export function useWalletHoldingsQuery(
     gcTime,
     refetchOnWindowFocus: false,
     retry: defaultQueries?.retry === false ? false : shouldRetryWalletHoldings,
+    retryDelay: walletHoldingsRetryDelay,
+  });
+}
+
+export function useMarketNativePricesQuery(enabled = true) {
+  const queryClient = useQueryClient();
+  const defaultQueries = queryClient.getDefaultOptions().queries;
+  return useQuery({
+    queryKey: walletKeys.nativePrices(),
+    enabled,
+    queryFn: () => walletApi.nativePrices(),
+    staleTime: NATIVE_PRICES_STALE_TIME_MS,
+    refetchOnWindowFocus: false,
+    retry: defaultQueries?.retry === false ? false : shouldRetryNativePrices,
     retryDelay: walletHoldingsRetryDelay,
   });
 }

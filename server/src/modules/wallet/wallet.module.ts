@@ -34,6 +34,7 @@ import { MarketRpcProvider } from "../market/market-rpc.provider";
     ConnectedWalletService,
     WalletIdentityService,
     HoldingsService,
+    ChainlinkPriceProvider,
   ],
 })
 export class WalletModule {}

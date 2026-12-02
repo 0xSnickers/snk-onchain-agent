@@ -1,12 +1,16 @@
 import { Pressable, Text } from 'react-native';
 import { focusManager, QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import type { WalletHoldings } from '@snk/contracts';
+import type { MarketNativePrices, WalletHoldings } from '@snk/contracts';
 import { AppApiError } from '@/core/http/apiError';
+import { http, WALLET_READ_TIMEOUT_MS } from '@/services/http';
 import { createQueryClient } from '@/services/queryClient';
 import { walletApi } from '../api/walletApi';
 import {
+  NATIVE_PRICES_STALE_TIME_MS,
+  shouldRetryNativePrices,
   shouldRetryWalletHoldings,
+  useMarketNativePricesQuery,
   useWalletHoldingsQuery,
   useWalletSignoutMutation,
   WALLET_HOLDINGS_GC_TIME_MS,
@@ -219,5 +223,157 @@ describe('useWalletHoldingsQuery resilience options', () => {
     await fireEvent.press(screen.getByTestId('signout-btn'));
     await waitFor(() => expect(queryClient.getQueryData(key)).toBeUndefined());
     screen.unmount();
+  });
+});
+
+const SAMPLE_NATIVE_PRICES: MarketNativePrices = {
+  source: 'CHAINLINK',
+  quoteChain: 'bsc',
+  bnbPriceUsd: '612.34',
+  solPriceUsd: '145.67',
+  fetchedAt: '2026-12-02T00:00:00.000Z',
+};
+
+function NativePricesProbe({ enabled = true }: { enabled?: boolean }) {
+  const query = useMarketNativePricesQuery(enabled);
+  return (
+    <Text testID="native-prices-probe">
+      {`${query.status}|${query.data?.bnbPriceUsd ?? 'null'}|${query.data?.solPriceUsd ?? 'null'}|${query.isError ? 'err' : 'ok'}`}
+    </Text>
+  );
+}
+
+describe('useMarketNativePricesQuery', () => {
+  let queryClient: QueryClient;
+
+  beforeEach(() => {
+    jest.restoreAllMocks();
+    queryClient = createQueryClient();
+  });
+
+  afterEach(() => {
+    queryClient.clear();
+  });
+
+  it('calls GET /market/native-prices via shared http client and keeps public cache across wallet signout', async () => {
+    const getSpy = jest.spyOn(http, 'get').mockResolvedValue(SAMPLE_NATIVE_PRICES);
+    jest.spyOn(walletApi, 'signout').mockResolvedValue({ status: 'UNCONNECTED', login: null });
+    const holdingsKey = walletKeys.holdings('bsc', BSC_SCOPE);
+    queryClient.setQueryData(holdingsKey, SAMPLE_HOLDINGS);
+
+    function SignoutWithPricesProbe() {
+      const prices = useMarketNativePricesQuery(true);
+      const signout = useWalletSignoutMutation();
+      return (
+        <>
+          <Text testID="native-prices-probe">
+            {`${prices.status}|${prices.data?.bnbPriceUsd ?? 'null'}|${prices.data?.solPriceUsd ?? 'null'}`}
+          </Text>
+          <Pressable
+            testID="signout-btn"
+            accessibilityRole="button"
+            onPress={() => void signout.mutateAsync()}
+          />
+        </>
+      );
+    }
+
+    const screen = await render(
+      <QueryClientProvider client={queryClient}>
+        <SignoutWithPricesProbe />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId('native-prices-probe').props.children).toBe('success|612.34|145.67'),
+    );
+    expect(getSpy).toHaveBeenCalledWith(
+      '/market/native-prices',
+      expect.objectContaining({ timeout: WALLET_READ_TIMEOUT_MS }),
+    );
+    const query = queryClient.getQueryCache().find({ queryKey: walletKeys.nativePrices() });
+    expect(query?.observers[0]?.options?.staleTime).toBe(NATIVE_PRICES_STALE_TIME_MS);
+    expect(query?.observers[0]?.options?.refetchOnWindowFocus).toBe(false);
+
+    await fireEvent.press(screen.getByTestId('signout-btn'));
+    await waitFor(() => expect(queryClient.getQueryData(holdingsKey)).toBeUndefined());
+    expect(queryClient.getQueryData(walletKeys.nativePrices())).toEqual(SAMPLE_NATIVE_PRICES);
+    await screen.unmount();
+  });
+
+  it('does not retry 409 TOKEN_RPC_UNSET on public native prices', async () => {
+    expect(
+      shouldRetryNativePrices(
+        0,
+        new AppApiError('Configure this chain RPC on the local server', {
+          code: 'TOKEN_RPC_UNSET',
+          status: 409,
+        }),
+      ),
+    ).toBe(false);
+
+    const rpcUnsetSpy = jest.spyOn(walletApi, 'nativePrices').mockRejectedValue(
+      new AppApiError('Configure this chain RPC on the local server', {
+        code: 'TOKEN_RPC_UNSET',
+        status: 409,
+      }),
+    );
+
+    const errScreen = await render(
+      <QueryClientProvider client={queryClient}>
+        <NativePricesProbe />
+      </QueryClientProvider>,
+    );
+    await waitFor(() =>
+      expect(errScreen.getByTestId('native-prices-probe').props.children).toBe('error|null|null|err'),
+    );
+    expect(rpcUnsetSpy).toHaveBeenCalledTimes(1);
+    await errScreen.unmount();
+  });
+
+  it('retries transient 502 NATIVE_PRICES_UNAVAILABLE once and exposes partial null response', async () => {
+    expect(
+      shouldRetryNativePrices(
+        0,
+        new AppApiError('Official native USD prices are unavailable', {
+          code: 'NATIVE_PRICES_UNAVAILABLE',
+          status: 502,
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      shouldRetryNativePrices(
+        1,
+        new AppApiError('Official native USD prices are unavailable', {
+          code: 'NATIVE_PRICES_UNAVAILABLE',
+          status: 502,
+        }),
+      ),
+    ).toBe(false);
+
+    const retrySpy = jest
+      .spyOn(walletApi, 'nativePrices')
+      .mockRejectedValueOnce(
+        new AppApiError('Official native USD prices are unavailable', {
+          code: 'NATIVE_PRICES_UNAVAILABLE',
+          status: 502,
+        }),
+      )
+      .mockResolvedValueOnce({ ...SAMPLE_NATIVE_PRICES, solPriceUsd: null });
+
+    const okScreen = await render(
+      <QueryClientProvider client={queryClient}>
+        <NativePricesProbe />
+      </QueryClientProvider>,
+    );
+    await waitFor(
+      () =>
+        expect(okScreen.getByTestId('native-prices-probe').props.children).toBe(
+          'success|612.34|null|ok',
+        ),
+      { timeout: 4_000 },
+    );
+    expect(retrySpy).toHaveBeenCalledTimes(2);
+    await okScreen.unmount();
   });
 });

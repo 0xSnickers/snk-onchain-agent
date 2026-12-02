@@ -47,6 +47,7 @@ describe('WalletDashboardView', () => {
   beforeEach(() => {
     jest.useRealTimers();
     jest.clearAllMocks();
+    usePreferencesStore.setState({ locale: 'zh-CN' });
     useWalletUiStore.setState({
       activeChain: 'bsc',
       balanceHidden: false,
@@ -77,6 +78,13 @@ describe('WalletDashboardView', () => {
       walletScope: `EVM:${BSC_ADDR}`,
       items: [],
       nextCursor: null,
+    });
+    jest.spyOn(walletApi, 'nativePrices').mockResolvedValue({
+      source: 'CHAINLINK',
+      quoteChain: 'bsc',
+      bnbPriceUsd: null,
+      solPriceUsd: null,
+      fetchedAt: '2026-12-02T00:00:00.000Z',
     });
   });
 
@@ -1107,5 +1115,203 @@ describe('WalletDashboardView', () => {
       queryClient.clear();
       jest.useRealTimers();
     }
+  });
+
+  it('populates hero official BNB/SOL pills from GET /market/native-prices when UNCONNECTED without calling holdings', async () => {
+    jest.spyOn(walletApi, 'status').mockResolvedValue({ status: 'UNCONNECTED', login: null });
+    const holdingsSpy = jest.spyOn(walletApi, 'holdings');
+    const nativePricesSpy = jest.spyOn(walletApi, 'nativePrices').mockResolvedValue({
+      source: 'CHAINLINK',
+      quoteChain: 'bsc',
+      bnbPriceUsd: '612.3456',
+      solPriceUsd: '145.67',
+      fetchedAt: '2026-12-02T00:00:00.000Z',
+    });
+
+    const screen = await renderWithProviders(<WalletDashboardView />);
+    await waitFor(() =>
+      expect(within(screen.getByTestId('wallet-native-price-bnb')).getByText('BNB $612.3456')).toBeTruthy(),
+    );
+    expect(within(screen.getByTestId('wallet-native-price-sol')).getByText('SOL $145.67')).toBeTruthy();
+    expect(screen.getByTestId('wallet-unconnected-card')).toBeTruthy();
+    expect(screen.getByText('—')).toBeTruthy();
+    expect(screen.queryByTestId('wallet-native-prices-error')).toBeNull();
+    expect(screen.queryByText(/\$0(\.0+)?\b/)).toBeNull();
+    expect(nativePricesSpy).toHaveBeenCalledTimes(1);
+    expect(holdingsSpy).not.toHaveBeenCalled();
+  });
+
+  it('keeps em-dash for null feed and shows retryable localized failure on 409 TOKEN_RPC_UNSET and 502 NATIVE_PRICES_UNAVAILABLE when UNCONNECTED', async () => {
+    jest.spyOn(walletApi, 'status').mockResolvedValue({ status: 'UNCONNECTED', login: null });
+    const holdingsSpy = jest.spyOn(walletApi, 'holdings');
+    const nativePricesSpy = jest
+      .spyOn(walletApi, 'nativePrices')
+      .mockRejectedValueOnce(
+        new AppApiError('Configure this chain RPC on the local server', {
+          code: 'TOKEN_RPC_UNSET',
+          status: 409,
+        }),
+      )
+      .mockRejectedValueOnce(
+        new AppApiError('Official native USD prices are unavailable', {
+          code: 'NATIVE_PRICES_UNAVAILABLE',
+          status: 502,
+        }),
+      )
+      .mockResolvedValueOnce({
+        source: 'CHAINLINK',
+        quoteChain: 'bsc',
+        bnbPriceUsd: '610.50',
+        solPriceUsd: null,
+        fetchedAt: '2026-12-02T00:01:00.000Z',
+      });
+
+    const screen = await renderWithProviders(<WalletDashboardView />);
+    await waitFor(() => expect(screen.getByTestId('wallet-native-prices-error')).toBeTruthy());
+    expect(within(screen.getByTestId('wallet-native-price-bnb')).getByText('BNB —')).toBeTruthy();
+    expect(within(screen.getByTestId('wallet-native-price-sol')).getByText('SOL —')).toBeTruthy();
+    expect(screen.getByText('未配置 BSC RPC，暂无法获取官方单价')).toBeTruthy();
+    expect(screen.queryByText('TOKEN_RPC_UNSET')).toBeNull();
+    expect(screen.queryByText('WALLET_NOT_CONNECTED')).toBeNull();
+    expect(screen.queryByText(/\$0(\.0+)?\b/)).toBeNull();
+    expect(holdingsSpy).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('wallet-native-prices-retry'));
+    await waitFor(() => expect(screen.getByText('官方单价暂不可用，请稍后重试')).toBeTruthy());
+    expect(within(screen.getByTestId('wallet-native-price-bnb')).getByText('BNB —')).toBeTruthy();
+    expect(within(screen.getByTestId('wallet-native-price-sol')).getByText('SOL —')).toBeTruthy();
+    expect(screen.queryByText('NATIVE_PRICES_UNAVAILABLE')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('wallet-native-prices-retry'));
+    await waitFor(() =>
+      expect(within(screen.getByTestId('wallet-native-price-bnb')).getByText('BNB $610.5')).toBeTruthy(),
+    );
+    expect(within(screen.getByTestId('wallet-native-price-sol')).getByText('SOL —')).toBeTruthy();
+    expect(screen.queryByTestId('wallet-native-prices-error')).toBeNull();
+    expect(screen.queryByText(/\$0(\.0+)?\b/)).toBeNull();
+    expect(nativePricesSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('renders localized English native-prices failure copy without raw error codes', async () => {
+    usePreferencesStore.setState({ locale: 'en-US' });
+    jest.spyOn(walletApi, 'status').mockResolvedValue({ status: 'UNCONNECTED', login: null });
+    jest.spyOn(walletApi, 'nativePrices').mockRejectedValueOnce(
+      new AppApiError('Official native USD prices are unavailable', {
+        code: 'NATIVE_PRICES_UNAVAILABLE',
+        status: 502,
+      }),
+    );
+
+    const screen = await renderWithProviders(<WalletDashboardView />);
+    await waitFor(() => expect(screen.getByText('Official prices temporarily unavailable')).toBeTruthy());
+    expect(within(screen.getByTestId('wallet-native-price-bnb')).getByText('BNB —')).toBeTruthy();
+    expect(within(screen.getByTestId('wallet-native-price-sol')).getByText('SOL —')).toBeTruthy();
+    expect(screen.queryByText('NATIVE_PRICES_UNAVAILABLE')).toBeNull();
+  });
+
+  it('prioritizes non-null holdings prices when CONNECTED and falls back to native-prices only for missing quote without losing holdings', async () => {
+    jest.spyOn(walletApi, 'status').mockResolvedValue(CONNECTED_STATUS);
+    const holdingsSpy = jest.spyOn(walletApi, 'holdings').mockResolvedValue({
+      address: BSC_ADDR,
+      scope: `EVM:${BSC_ADDR}`,
+      chainId: '56',
+      source: 'BSC_RPC',
+      addressSource: 'WALLET_STATUS_ADDRESSES',
+      fetchedAt: '2026-12-02T00:00:00.000Z',
+      bnbPriceUsd: '554.86',
+      solPriceUsd: null,
+      holdersSnapshot: null,
+      failures: [],
+      assets: [
+        {
+          kind: 'NATIVE',
+          symbol: 'BNB',
+          name: 'BNB',
+          contractAddress: null,
+          balance: '1.5',
+          decimals: 18,
+          valueUsd: '832.29',
+          holders: null,
+          holdersConfidence: null,
+        },
+      ],
+    });
+    const nativePricesSpy = jest.spyOn(walletApi, 'nativePrices').mockResolvedValue({
+      source: 'CHAINLINK',
+      quoteChain: 'bsc',
+      bnbPriceUsd: '560.00',
+      solPriceUsd: '142.50',
+      fetchedAt: '2026-12-02T00:00:05.000Z',
+    });
+
+    const screen = await renderWithProviders(<WalletDashboardView />);
+    await waitFor(() => expect(screen.getAllByText('$832.290000').length).toBeGreaterThan(0));
+    await waitFor(() =>
+      expect(within(screen.getByTestId('wallet-native-price-sol')).getByText('SOL $142.5')).toBeTruthy(),
+    );
+    expect(within(screen.getByTestId('wallet-native-price-bnb')).getByText('BNB $554.86')).toBeTruthy();
+    expect(screen.getByText('1.5 BNB')).toBeTruthy();
+    expect(screen.getByTestId('wallet-hero-address-chip')).toBeTruthy();
+    expect(holdingsSpy).toHaveBeenCalledTimes(1);
+    expect(nativePricesSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips redundant /market/native-prices call when CONNECTED holdings already provides both non-null official prices', async () => {
+    jest.spyOn(walletApi, 'status').mockResolvedValue(CONNECTED_STATUS);
+    const nativePricesSpy = jest.spyOn(walletApi, 'nativePrices');
+    jest.spyOn(walletApi, 'holdings').mockResolvedValue({
+      address: BSC_ADDR,
+      scope: `EVM:${BSC_ADDR}`,
+      chainId: '56',
+      source: 'BSC_RPC',
+      addressSource: 'WALLET_STATUS_ADDRESSES',
+      fetchedAt: '2026-12-02T00:00:00.000Z',
+      bnbPriceUsd: '554.86',
+      solPriceUsd: '71.66',
+      holdersSnapshot: null,
+      failures: [],
+      assets: [
+        {
+          kind: 'NATIVE',
+          symbol: 'BNB',
+          name: 'BNB',
+          contractAddress: null,
+          balance: '1',
+          decimals: 18,
+          valueUsd: '554.86',
+          holders: null,
+          holdersConfidence: null,
+        },
+      ],
+    });
+
+    const screen = await renderWithProviders(<WalletDashboardView />);
+    await waitFor(() => expect(screen.getAllByText('$554.860000').length).toBeGreaterThan(0));
+    expect(within(screen.getByTestId('wallet-native-price-bnb')).getByText('BNB $554.86')).toBeTruthy();
+    expect(within(screen.getByTestId('wallet-native-price-sol')).getByText('SOL $71.66')).toBeTruthy();
+    expect(nativePricesSpy).not.toHaveBeenCalled();
+  });
+
+  it('fills hero pills from /market/native-prices when CONNECTED holdings fails with 409 WALLET_NOT_CONNECTED', async () => {
+    jest.spyOn(walletApi, 'status').mockResolvedValue(CONNECTED_STATUS);
+    jest.spyOn(walletApi, 'holdings').mockRejectedValue(
+      new AppApiError('Wallet not connected', { code: 'WALLET_NOT_CONNECTED', status: 409 }),
+    );
+    const nativePricesSpy = jest.spyOn(walletApi, 'nativePrices').mockResolvedValue({
+      source: 'CHAINLINK',
+      quoteChain: 'bsc',
+      bnbPriceUsd: '615.00',
+      solPriceUsd: '148.25',
+      fetchedAt: '2026-12-02T00:00:00.000Z',
+    });
+
+    const screen = await renderWithProviders(<WalletDashboardView />);
+    await waitFor(() => expect(screen.getByTestId('wallet-holdings-error')).toBeTruthy());
+    await waitFor(() =>
+      expect(within(screen.getByTestId('wallet-native-price-bnb')).getByText('BNB $615')).toBeTruthy(),
+    );
+    expect(within(screen.getByTestId('wallet-native-price-sol')).getByText('SOL $148.25')).toBeTruthy();
+    expect(screen.queryByTestId('wallet-native-prices-error')).toBeNull();
+    expect(nativePricesSpy).toHaveBeenCalledTimes(1);
   });
 });

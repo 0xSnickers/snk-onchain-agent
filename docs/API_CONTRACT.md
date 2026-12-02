@@ -12,6 +12,7 @@
 | GET /wallet/overview | — | 409 `WALLET_DELEGATED`。不读取 baw 会话 |
 | GET /wallet/holdings | chain=bsc/solana，默认 bsc | 当前连接钱包的原生 BNB / SOL 链上余额；`coverage=NATIVE_ONLY`。含 `stale`、`refreshError`、`maxAgeMs`，详见下文；不从账本补余额/身份 |
 | GET /market/pairs | q: 1–80 字符，默认 BNB；chain 默认 bsc | `{ source, fetchedAt, query, chain, pairs }` |
+| GET /market/native-prices | — | 公开官方 BNB/SOL 美元单价（无需钱包）：`{ source: "CHAINLINK", quoteChain: "bsc", bnbPriceUsd, solPriceUsd, fetchedAt }`；单路失败为 null，两路不可用报错 |
 | GET /kols | — | `{ accounts: Kol[], x: { configured, state: "READY" | "OPTIONAL" } }`。`OPTIONAL` 表示未配置 XAPI_KEY，列表和日报仍可用 |
 | POST /kols | `{ handle, note? }` | Kol；相同 handle 更新备注，大小写不敏感 |
 | DELETE /kols/:id | UUID | `{ removed: true }`，幂等 |
@@ -68,6 +69,8 @@
 | provider 错误码（如 NETWORK_ERROR） | 502 | CLI success=false；message 经脱敏，不透传原始输出或凭证 |
 | MARKET_UPSTREAM_ERROR | 502 | DEX Screener 非 2xx |
 | MARKET_UNAVAILABLE | 502 | DEX 网络或超时 |
+| TOKEN_RPC_UNSET | 409 | 服务端未配置对应链 RPC（如 `GET /market/native-prices` 缺少 `BSC_RPC_URL`）；data:null |
+| NATIVE_PRICES_UNAVAILABLE | 502 | `BSC_RPC_URL` 已配置但 BNB/USD 与 SOL/USD 两路 Chainlink 官方单价均不可用；data:null |
 | REQUEST_FAILED | 对应状态，未知为 500 | 非业务异常；内部细节不发前端 |
 
 尚未实现的 X 授权和同步不注册假接口，`configured` 只表示环境配置存在，并不表示连接或采集成功。
@@ -407,3 +410,19 @@ Pump native SellV3 增加严格的自 CPI 交叉证明：保留官方账户槽�
   - BSC：`coverage="BSC_DAY_ERC20_LOGS"`，在 64 块安全高度内分段估算并二分定位当日区块范围；Alchemy 节点单轮调用 `alchemy_getAssetTransfers` 覆盖整日（超大地址按安全截止块分页），非 Alchemy 节点回退每次最多 10 块的有界 `eth_getLogs` 分页推进，不扫描全链；未采完前保持 `complete=false` 与 `state=COLLECTING`。
 - 响应新增可选 `date`、`dayWindow: { date, timeZone: "Asia/Shanghai", fromTime, toTime, complete }`，以及 `collection[]` 中的 `complete`、`coveredThrough`。未采完时返回诚实的 `state="COLLECTING"`（同时返回已入库的当日匹配记录）；全部所选钱包采完且无匹配记录返回 `EMPTY`，有匹配记录返回 `READY`；任一钱包日作业报错返回对应 502/409 错误，不以空列表掩盖失败。
 - 幂等与方向保护：回填与增量共享 `(walletId, chain, txHash, logIndex)` 幂等键，已核实 `BUY`/`SELL` 永不降级或翻转，证不了的方向保持 `TRANSFER`。`valueUsd` 仅在有真实证据时填充，不以当前市价冒充历史成交价，不编造 Profit。
+
+## 公开官方原生币美元单价（2026-12-02）
+
+- `GET /market/native-prices`：公开只读接口，**不要求钱包连接**、无需 query，不读取 `GET /wallet/status`、`GET /wallet/holdings` 或 `baw` 会话。响应头为 `Cache-Control: no-store`。
+- 共享类型 `MarketNativePrices` 位于 `packages/contracts/src/market-native-prices.d.ts`（并经 `packages/contracts/src/market.ts` 与 `packages/contracts/src/index.ts` 导出）：
+  - `source`: `"CHAINLINK"`（固定）
+  - `quoteChain`: `"bsc"`（BNB/USD 与 SOL/USD 两个官方 Chainlink feed 均在 BSC 主网读取；仅依赖 `BSC_RPC_URL`，不要求配置或调用 `SOLANA_RPC_URL`）
+  - `bnbPriceUsd`: `string | null`（十进制字符串，与 `WalletHoldings.bnbPriceUsd` 同源同格式；单路失败或缺失为 `null`）
+  - `solPriceUsd`: `string | null`（十进制字符串，与 `WalletHoldings.solPriceUsd` 同源同格式；单路失败或缺失为 `null`）
+  - `fetchedAt`: `string`（ISO 时间戳，表示本次成功组装响应的时间，不表示两个 feed 各自的链上采样时刻）
+- 定价与缓存：直接复用既有 `ChainlinkPriceProvider.quote("bsc" | "solana")` 的官方 proxy、运行时 `decimals`、新鲜度校验、进程内缓存与在途合并。**不使用 GMGN、DEX Screener、GeckoTerminal 或其他 DEX 行情价冒充官方价**，缺失或失败时永不返回 `"0"` 或空字符串。
+- 部分失败：仅 BNB 或仅 SOL 一路失败、另一路成功时，仍返回 HTTP 200，失败路为 `null`，成功路为非空十进制字符串。
+- 全部失败：
+  - `BSC_RPC_URL` 未配置或为空：HTTP 409 `TOKEN_RPC_UNSET`（message 为 `Configure this chain RPC on the local server`），`data: null`。
+  - `BSC_RPC_URL` 已配置但两路官方价均不可用（超时、新鲜度校验失败、RPC URL 非法、链不匹配或上游错误等）：HTTP 502 `NATIVE_PRICES_UNAVAILABLE`（message 为 `Official native USD prices are unavailable`），`data: null`。
+- 安全与边界：响应与日志绝不输出 RPC URL、密钥、钱包地址或 feed 原始上游报文。`GET /wallet/holdings` 的连接态校验、409 `WALLET_NOT_CONNECTED` 与 last-good 语义保持不变。
