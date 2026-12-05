@@ -140,12 +140,12 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
           >
             <MaterialSymbol name="chevron_left" size={18} color={colors.foreground} />
           </Pressable>
-          <View>
-            <Text style={[styles.title, { color: colors.foreground, fontFamily: fonts.heading }]}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={[styles.title, { color: colors.foreground, fontFamily: fonts.heading }]}>
               自动纸面交易
             </Text>
-            <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-              扫链 + 雷达融合 · 模拟滑点与盈亏归因
+            <Text numberOfLines={1} style={[styles.subtitle, { color: colors.mutedForeground }]}>
+              扫链 + 雷达融合 · 盈亏归因
             </Text>
           </View>
         </View>
@@ -203,16 +203,17 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
             ]}
           >
             <View style={styles.kpiTop}>
-              <View>
-                <Text style={[styles.kpiLabel, { color: colors.mutedForeground }]}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={[styles.kpiLabel, { color: colors.mutedForeground }]}>
                   纸面总净值（初始 {fmtUsd(p.initialBalanceUsd)}）
                 </Text>
-                <Text style={[styles.kpiEquity, tabularNumStyle, { color: colors.foreground, fontFamily: fonts.mono }]}>
+                <Text numberOfLines={1} style={[styles.kpiEquity, tabularNumStyle, { color: colors.foreground, fontFamily: fonts.mono }]}>
                   {fmtUsd(p.totalEquityUsd)}
                 </Text>
               </View>
               <View style={styles.kpiRight}>
                 <Text
+                  numberOfLines={1}
                   style={[
                     styles.kpiPnl,
                     tabularNumStyle,
@@ -221,7 +222,7 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
                 >
                   {fmtSignedUsd(p.totalPnlUsd)} ({fmtSignedPct(p.roiPct)})
                 </Text>
-                <Text style={[styles.kpiMeta, tabularNumStyle, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>
+                <Text numberOfLines={1} style={[styles.kpiMeta, tabularNumStyle, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>
                   可用 {fmtUsd(p.cashUsd)} · 持仓 {fmtUsd(p.positionsValueUsd)}
                 </Text>
               </View>
@@ -235,8 +236,8 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
                 { label: '摩擦损耗', value: fmtUsd(p.totalFrictionUsd), color: colors.amber },
               ].map((m) => (
                 <View key={m.label} style={styles.kpiMetricBox}>
-                  <Text style={[styles.kpiMetricLabel, { color: colors.mutedForeground }]}>{m.label}</Text>
-                  <Text style={[styles.kpiMetricVal, tabularNumStyle, { color: m.color, fontFamily: fonts.mono }]}>
+                  <Text numberOfLines={1} style={[styles.kpiMetricLabel, { color: colors.mutedForeground }]}>{m.label}</Text>
+                  <Text numberOfLines={1} style={[styles.kpiMetricVal, tabularNumStyle, { color: m.color, fontFamily: fonts.mono }]}>
                     {m.value}
                   </Text>
                 </View>
@@ -348,6 +349,7 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
                   ]}
                 >
                   <Text
+                    numberOfLines={1}
                     style={[
                       styles.tabText,
                       { color: selected ? colors.primary : colors.mutedForeground },
@@ -655,32 +657,32 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
   backBtn: { width: 32, height: 32, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 16, fontWeight: '700' },
-  subtitle: { fontSize: 10.5 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  pillBtn: { borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5 },
-  pillBtnText: { fontSize: 11, fontWeight: '700' },
-  kpiCard: { borderWidth: 1, padding: 12, gap: 10 },
+  title: { fontSize: 14.5, fontWeight: '700' },
+  subtitle: { fontSize: 10 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 },
+  pillBtn: { borderWidth: 1, paddingHorizontal: 8, paddingVertical: 4 },
+  pillBtnText: { fontSize: 10.5, fontWeight: '700' },
+  kpiCard: { borderWidth: 1, padding: 10, gap: 8 },
   kpiTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
-  kpiLabel: { fontSize: 10.5 },
-  kpiEquity: { fontSize: 22, fontWeight: '800', marginTop: 2 },
-  kpiRight: { alignItems: 'flex-end', gap: 2 },
-  kpiPnl: { fontSize: 13, fontWeight: '700' },
-  kpiMeta: { fontSize: 10 },
-  kpiMetricsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 6 },
-  kpiMetricBox: { flex: 1, gap: 2 },
-  kpiMetricLabel: { fontSize: 10 },
-  kpiMetricVal: { fontSize: 12.5, fontWeight: '700' },
-  sparkRow: { height: 28, flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
+  kpiLabel: { fontSize: 10 },
+  kpiEquity: { fontSize: 18, fontWeight: '800', marginTop: 2 },
+  kpiRight: { alignItems: 'flex-end', gap: 2, flexShrink: 0, maxWidth: '54%' },
+  kpiPnl: { fontSize: 12, fontWeight: '700' },
+  kpiMeta: { fontSize: 9.5 },
+  kpiMetricsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
+  kpiMetricBox: { flex: 1, minWidth: 0, gap: 2 },
+  kpiMetricLabel: { fontSize: 9.5 },
+  kpiMetricVal: { fontSize: 11.5, fontWeight: '700' },
+  sparkRow: { height: 24, flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
   sparkBar: { flex: 1, borderRadius: 2, minWidth: 3 },
-  modeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  modePills: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  modePill: { borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4 },
-  modePillText: { fontSize: 11, fontWeight: '600' },
-  resetText: { fontSize: 11, fontWeight: '600' },
-  tabBar: { flexDirection: 'row', borderWidth: 1, padding: 3, gap: 4 },
-  tabBtn: { flex: 1, borderWidth: 1, paddingVertical: 6, alignItems: 'center' },
-  tabText: { fontSize: 11.5, fontWeight: '700' },
+  modeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' },
+  modePills: { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap', flexShrink: 1 },
+  modePill: { borderWidth: 1, paddingHorizontal: 8, paddingVertical: 3.5 },
+  modePillText: { fontSize: 10.5, fontWeight: '600' },
+  resetText: { fontSize: 10.5, fontWeight: '600' },
+  tabBar: { flexDirection: 'row', borderWidth: 1, padding: 3, gap: 3 },
+  tabBtn: { flex: 1, minWidth: 0, borderWidth: 1, paddingVertical: 5, paddingHorizontal: 4, alignItems: 'center' },
+  tabText: { fontSize: 10.5, fontWeight: '700' },
   list: { gap: 8 },
   emptyBox: { borderWidth: 1, padding: 18, alignItems: 'center' },
   emptyText: { fontSize: 12, textAlign: 'center', lineHeight: 18 },

@@ -102,6 +102,40 @@ function WatchRadarContent({ chain }: { chain: ActiveWatchChain }) {
         onChangeMinWallets={setMinWallets}
       />
 
+      <Pressable
+        testID="watch-radar-open-paper-btn"
+        accessibilityRole="button"
+        onPress={() => router.push('/paper')}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+          paddingHorizontal: 10,
+          paddingVertical: 7,
+          borderWidth: 1,
+          borderColor: colors.hairlinePrimary,
+          backgroundColor: colors.surfaceLow,
+          borderRadius: radius.md,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+          <MaterialSymbol name="auto_mode" size={15} color={colors.primary} />
+          <Text
+            numberOfLines={1}
+            style={{ fontSize: 11.5, fontWeight: '700', color: colors.foreground, flexShrink: 1 }}
+          >
+            自动纸面交易 · 扫链+雷达策略与盈亏统计
+          </Text>
+        </View>
+        <Text
+          numberOfLines={1}
+          style={{ fontSize: 11, fontWeight: '700', color: colors.primary, flexShrink: 0 }}
+        >
+          进入 ›
+        </Text>
+      </Pressable>
+
       {radarQuery.isError ? (
         <ErrorPanel error={radarQuery.error} onRetry={() => void radarQuery.refetch()} />
       ) : trackedWalletCount === 0 ? (

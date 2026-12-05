@@ -134,7 +134,7 @@ function PaperConfigModalContent({
                     { backgroundColor: colors.surfaceLow, borderColor: colors.hairline, borderRadius: radius.md },
                   ]}
                 >
-                  <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>
+                  <Text numberOfLines={1} style={[styles.fieldLabel, { color: colors.mutedForeground }]}>
                     {f.label} ({f.unit})
                   </Text>
                   <TextInput
@@ -202,9 +202,9 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: '700' },
   body: { padding: 14, gap: 14, paddingBottom: 28 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  fieldBox: { width: '48%', borderWidth: 1, padding: 9, gap: 5 },
+  fieldBox: { flexBasis: '47%', flexGrow: 1, minWidth: 130, borderWidth: 1, padding: 8, gap: 4 },
   fieldLabel: { fontSize: 10.5, fontWeight: '600' },
-  input: { borderWidth: 1, paddingHorizontal: 8, paddingVertical: 6, fontSize: 13, fontWeight: '700' },
+  input: { borderWidth: 1, paddingHorizontal: 8, paddingVertical: 5, fontSize: 12, fontWeight: '700' },
   saveBtn: { paddingVertical: 10, alignItems: 'center' },
   saveText: { fontSize: 13, fontWeight: '700' },
 });

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { MarketChain, ScannerMarketRegime } from '@snk/contracts';
 import { MaterialSymbol } from '@/components/ui/MaterialSymbol';
@@ -114,43 +113,25 @@ function ScannerBoardContent({ chain }: { chain: MarketChain }) {
           </View>
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Pressable
-            testID="scanner-open-paper-btn"
-            accessibilityRole="button"
-            onPress={() => router.push('/paper')}
-            style={[
-              styles.scanBtn,
-              {
-                backgroundColor: colors.surfaceLow,
-                borderWidth: 1,
-                borderColor: colors.hairlinePrimary,
-                borderRadius: radius.pill,
-              },
-            ]}
-          >
-            <Text style={[styles.scanBtnText, { color: colors.primary }]}>纸面</Text>
-          </Pressable>
-          <Pressable
-            testID="scanner-trigger-btn"
-            accessibilityRole="button"
-            disabled={scanMutation.isPending}
-            onPress={() => void handleScanNow()}
-            style={[
-              styles.scanBtn,
-              {
-                backgroundColor: colors.primary,
-                borderRadius: radius.pill,
-                opacity: scanMutation.isPending ? 0.65 : 1,
-              },
-            ]}
-          >
-            <MaterialSymbol name="sync" size={14} color={colors.primaryForeground} />
-            <Text style={[styles.scanBtnText, { color: colors.primaryForeground }]}>
-              {scanMutation.isPending ? t('scanner.scanning') : t('scanner.scanNow')}
-            </Text>
-          </Pressable>
-        </View>
+        <Pressable
+          testID="scanner-trigger-btn"
+          accessibilityRole="button"
+          disabled={scanMutation.isPending}
+          onPress={() => void handleScanNow()}
+          style={[
+            styles.scanBtn,
+            {
+              backgroundColor: colors.primary,
+              borderRadius: radius.pill,
+              opacity: scanMutation.isPending ? 0.65 : 1,
+            },
+          ]}
+        >
+          <MaterialSymbol name="sync" size={14} color={colors.primaryForeground} />
+          <Text style={[styles.scanBtnText, { color: colors.primaryForeground }]}>
+            {scanMutation.isPending ? t('scanner.scanning') : t('scanner.scanNow')}
+          </Text>
+        </Pressable>
       </View>
 
       <View style={styles.metaStrip}>
