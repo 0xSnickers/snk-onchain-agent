@@ -134,11 +134,24 @@ sequenceDiagram
   - `dev`：开发集成。只接受功能短分支经 Pull Request 合入的授权范围。
 - **日常开发**从最新的 `dev` 拉短分支，不在本地 `main` / `test` / `dev` 上直接堆功能提交。本地未授权改动可以继续留在工作区；需要隔离且用户未授权推送时，短分支只留本机，不自动推送。
 - **向 GitHub 提交**必须经用户确认。从干净的 `dev` 拉出短生命周期分支，只提交授权范围内的文件，再以 Pull Request 合入 `dev`。不要把巨大脏树直接推到 `main`、`test` 或 `dev`。
-- **功能短分支命名**：新能力用 `feature/<slug>`（例如 `feature/login`），修复用 `fix/<slug>`，slug 用小写短横线。从干净的 `dev` 拉出，合入 `dev` 后删除远程短分支。不要使用 `feat/`、`slice/` 或历史 `cursor/` 作为新的命名习惯。
+- **功能短分支命名**：新能力用 `feature/<slug>`（例如 `feature/login`），修复用 `fix/<slug>`，slug 用小写短横线；纯文档、脚本、杂项也归入 `fix/<slug>`。从干净的 `dev` 拉出，合入后按 §5.1 清理。不要使用 `feat/`、`docs/`、`chore/`、`slice/` 或历史 `cursor/` 作为新的命名习惯。
 - **晋升**：`dev` → `test`、`test` → `main` 必须经用户单独确认，走 Pull Request，不直推、不跳过 `test` 直接进 `main`（用户书面要求除外）。一次晋升只包含已授权范围，不夹带其他提交。
 - 若用户明确授权「只在本地 commit、不 push」，则停在本地，不创建远程分支或 PR。
 - **标签 / 版本号**：当前没有发布标签，也没有在跑的版本发布流程。需要打标签时，须用户指定版本号，在已合入 `main` 的发布提交上打 annotated tag（建议 `v主版本.次版本.补丁`），再按用户授权决定是否推送标签。代理人不得自行编号或自动打标签，也不得在 `dev` 或 `test` 上打发布标签。
 - 以后若增加分支保护、必要审查人数或 CI 必过，须用户授权后再启用；启用前把规则补进本文「当前事实」，不得先假定它们已经存在。
+
+### 5.1 合并后清理（分支与 worktree）
+
+2026-12-05 复盘：PR #5–#9 合入 `dev` 后，远程短分支、本地分支和 `../snk-onchain-agent-wt-*` worktree 全部残留，原因是开分支的执行者在开完 PR 后就结束了任务，而合并发生在之后，清理步骤没有归属人。以下规则补上这一环。
+
+- **归属**：谁创建短分支 / worktree，谁负责清理；执行者在 report 里写明分支名与 worktree 路径。PR 合并后，下一次进入仓库的执行者（或 PM）在开始新切片前先跑一遍预览，发现残留即按本节处理。
+- **GitHub 设置**（需仓库管理员，用户操作）：Settings → General → Pull Requests 勾选 **Automatically delete head branches**，让远程短分支在合并时自动删除。是否已开启以用户确认为准，未确认前不得写成「已启用」。
+- **清理工具**：`npm run git:prune`（即 `bash scripts/prune-merged.sh`）。
+  - 默认只预览；`-- --apply` 删除已合入 `origin/dev` 的本地短分支及其 worktree；`-- --apply --remote` 同时删除远程短分支（不可撤销，须用户确认）。
+  - 「已合并」= 祖先关系，或与基线合并后内容不变（覆盖 squash / rebase merge）。
+  - 永不处理 `main` / `test` / `dev` / 当前分支；worktree 有任何未提交或未跟踪文件时跳过，不使用 `--force`；刚创建、尚无提交的分支跳过。
+- **worktree 约定**：路径统一为 `../snk-onchain-agent-wt-<slug>`，只为隔离并行切片而建（brief 要求时）。切片产生的 `docs/briefs/` 与 `logs/` 在删除 worktree 前先拷回主工作区（`logs/` 已被忽略，不入库）。
+- **本地长期分支**：清理时顺带 `git fetch origin dev:dev test:test main:main` 快进同步，不在其上堆提交。
 
 ---
 
