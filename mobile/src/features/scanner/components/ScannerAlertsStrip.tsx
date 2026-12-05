@@ -20,7 +20,7 @@ export function ScannerAlertsStrip({
 }) {
   const { t } = useTranslation();
   const { colors, fonts, radius } = useAppTheme();
-  const [showAll, setShowAll] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   if (alerts.length === 0) return null;
 
@@ -31,6 +31,8 @@ export function ScannerAlertsStrip({
     return colors.destructive;
   };
 
+  const visibleAlerts = expanded ? alerts : alerts.slice(0, 1);
+
   return (
     <View
       testID="scanner-alerts-strip"
@@ -39,7 +41,7 @@ export function ScannerAlertsStrip({
         {
           backgroundColor: colors.surfaceLow,
           borderColor: unreadCount > 0 ? colors.hairlinePrimary : colors.hairline,
-          borderRadius: radius.lg,
+          borderRadius: radius.md,
         },
       ]}
     >
@@ -47,7 +49,7 @@ export function ScannerAlertsStrip({
         <View style={styles.headerLeft}>
           <MaterialSymbol
             name="notifications"
-            size={16}
+            size={13}
             color={unreadCount > 0 ? colors.primary : colors.mutedForeground}
             filled={unreadCount > 0}
           />
@@ -65,21 +67,43 @@ export function ScannerAlertsStrip({
             </View>
           ) : null}
         </View>
-        {unreadCount > 0 ? (
-          <Pressable
-            testID="scanner-alerts-mark-all"
-            accessibilityRole="button"
-            onPress={onMarkAllRead}
-          >
-            <Text style={[styles.markAll, { color: colors.primary }]}>
-              {t('scanner.alerts.markAllRead')}
-            </Text>
-          </Pressable>
-        ) : null}
+
+        <View style={styles.headerRight}>
+          {unreadCount > 0 ? (
+            <Pressable
+              testID="scanner-alerts-mark-all"
+              accessibilityRole="button"
+              onPress={onMarkAllRead}
+              hitSlop={6}
+            >
+              <Text style={[styles.actionText, { color: colors.primary }]}>
+                {t('scanner.alerts.markAllRead')}
+              </Text>
+            </Pressable>
+          ) : null}
+          {alerts.length > 1 ? (
+            <Pressable
+              testID="scanner-alerts-toggle-all"
+              accessibilityRole="button"
+              onPress={() => setExpanded((prev) => !prev)}
+              hitSlop={6}
+              style={styles.toggleBtn}
+            >
+              <Text style={[styles.actionText, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>
+                {expanded ? t('scanner.alerts.collapse') : `+${alerts.length - 1}`}
+              </Text>
+              <MaterialSymbol
+                name={expanded ? 'expand_more' : 'chevron_right'}
+                size={14}
+                color={colors.mutedForeground}
+              />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
       <View style={styles.list}>
-        {(showAll ? alerts : alerts.slice(0, 4)).map((alert) => {
+        {visibleAlerts.map((alert) => {
           const accent = kindAccent(alert.kind);
           const unread = alert.readAt === null;
           return (
@@ -93,72 +117,59 @@ export function ScannerAlertsStrip({
                 {
                   backgroundColor: colors.surface,
                   borderColor: unread ? accent : colors.hairline,
-                  borderRadius: radius.md,
+                  borderRadius: radius.sm,
                 },
               ]}
             >
-              <View style={styles.rowTop}>
-                <View style={styles.rowLeft}>
-                  <View style={[styles.dot, { backgroundColor: accent }]} />
-                  <Text style={[styles.kindLabel, { color: accent }]}>
-                    {t(`scanner.alerts.kinds.${alert.kind}`)}
-                  </Text>
-                  <Text style={[styles.symbol, { color: colors.foreground, fontFamily: fonts.heading }]}>
-                    {alert.symbol}
-                  </Text>
-                  {alert.priceUsd !== null ? (
-                    <Text style={[styles.price, tabularNumStyle, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>
-                      {tokenUsd(alert.priceUsd)}
-                    </Text>
-                  ) : null}
-                </View>
-                <Text style={[styles.time, { color: colors.outline, fontFamily: fonts.mono }]}>
-                  {formatRelativeTime(alert.createdAt)}
+              <View style={styles.rowLeft}>
+                <View style={[styles.dot, { backgroundColor: accent }]} />
+                <Text numberOfLines={1} style={[styles.kindLabel, { color: accent }]}>
+                  {t(`scanner.alerts.kinds.${alert.kind}`)}
                 </Text>
+                <Text numberOfLines={1} style={[styles.symbol, { color: colors.foreground, fontFamily: fonts.heading }]}>
+                  {alert.symbol}
+                </Text>
+                {alert.priceUsd !== null ? (
+                  <Text numberOfLines={1} style={[styles.price, tabularNumStyle, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>
+                    {tokenUsd(alert.priceUsd)}
+                  </Text>
+                ) : null}
               </View>
-              <Text numberOfLines={1} style={[styles.reason, { color: colors.mutedForeground }]}>
-                {alert.reason}
+              <Text style={[styles.time, { color: colors.outline, fontFamily: fonts.mono }]}>
+                {formatRelativeTime(alert.createdAt)}
               </Text>
             </Pressable>
           );
         })}
       </View>
-
-      {alerts.length > 4 ? (
-        <Pressable
-          testID="scanner-alerts-toggle-all"
-          accessibilityRole="button"
-          onPress={() => setShowAll((prev) => !prev)}
-          style={styles.toggleAllBtn}
-        >
-          <Text style={[styles.markAll, { color: colors.primary }]}>
-            {showAll
-              ? t('scanner.alerts.collapse')
-              : t('scanner.alerts.showAll', { count: alerts.length })}
-          </Text>
-        </Pressable>
-      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { borderWidth: 1, padding: 10, gap: 8 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  title: { fontSize: 12, fontWeight: '700' },
-  badge: { paddingHorizontal: 6, paddingVertical: 1.5 },
-  badgeText: { fontSize: 9.5, fontWeight: '700' },
-  markAll: { fontSize: 11, fontWeight: '600' },
-  list: { gap: 6 },
-  row: { borderWidth: 1, paddingHorizontal: 9, paddingVertical: 7, gap: 3 },
-  rowTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  wrap: { borderWidth: 1, paddingHorizontal: 8, paddingVertical: 6, gap: 5 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  title: { fontSize: 11, fontWeight: '700' },
+  badge: { paddingHorizontal: 5, paddingVertical: 1 },
+  badgeText: { fontSize: 9, fontWeight: '700' },
+  actionText: { fontSize: 10, fontWeight: '600' },
+  toggleBtn: { flexDirection: 'row', alignItems: 'center', gap: 1 },
+  list: { gap: 4 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    borderWidth: 1,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+  },
   rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1, minWidth: 0 },
-  dot: { width: 6, height: 6, borderRadius: 999 },
-  kindLabel: { fontSize: 10.5, fontWeight: '700' },
-  symbol: { fontSize: 12, fontWeight: '700' },
-  price: { fontSize: 10.5 },
-  time: { fontSize: 9.5 },
-  reason: { fontSize: 10.5 },
-  toggleAllBtn: { alignItems: 'center', paddingTop: 2 },
+  dot: { width: 5, height: 5, borderRadius: 999 },
+  kindLabel: { fontSize: 10, fontWeight: '700' },
+  symbol: { fontSize: 11, fontWeight: '700', flexShrink: 1 },
+  price: { fontSize: 10 },
+  time: { fontSize: 9 },
 });
