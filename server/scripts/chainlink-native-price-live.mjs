@@ -44,7 +44,7 @@ async function get(path) {
 }
 async function envSnapshot() {
   const hashes = {};
-  for (const path of [".env", "server/.env", "web/.env", "mobile/.env"]) {
+  for (const path of [".env", "server/.env", "mobile/.env"]) {
     try {
       hashes[path] = createHash("sha256")
         .update(await readFile(resolve(root, path)))

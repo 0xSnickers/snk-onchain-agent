@@ -24,7 +24,7 @@ import { MarketOrderService } from "./market-order.service";
 import { PrismaService } from "../../prisma/prisma.service";
 @Module({
   imports: [WalletModule],
-  exports: [AgentLaunchService, LaunchHttpProvider],
+  exports: [AgentLaunchService, LaunchHttpProvider, GmgnProvider, DexscreenerProvider],
   controllers: [MarketController],
   providers: [
     MarketRpcProvider,

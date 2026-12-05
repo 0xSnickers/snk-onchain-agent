@@ -1,6 +1,6 @@
 # SNK Onchain Agent
 
-链上研究与钱包伴随工作台。唯一前端为 `mobile/`（Expo SDK 58 / React Native / Expo Router 移动端 H5），后端采用 NestJS 11 + Prisma 6 + PostgreSQL 16（分层与接口契约参考指定 `admin-system-template`）。已交付基础架构、当前钱包的真实交易/Mint 日志、行情与地址追踪能力，以及可审计的 Mint/投研流程。
+本机链上研究与钱包伴随工作台。唯一前端为 `mobile/`（Expo SDK 58 / React Native / Expo Router 移动端 H5），后端采用 NestJS 11 + Prisma 6 + PostgreSQL 16，分层与接口契约参考指定的 `admin-system-template`。产品目标、边界与分期见 [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md)；真实执行默认关闭，须用户明确打开。
 
 ## 快速开始
 
@@ -25,18 +25,16 @@ npm run dev        # 同时启动 NestJS API 与 mobile H5（先等待 API 健�
 
 ## 已实现
 
-- 深色移动 H5 工作台（`mobile/`）：钱包看板、链上行情与代币 K 线、地址追踪与共振雷达、钱包记录、中文/英文切换与主题色。
-- NestJS 分层业务模块：`wallet`、`market`、`kol`、`wallet-activity`、`agent-runs`、`research`、`execution`、`mint-monitor`、`sniper`、`delegation`、`watch`；统一响应、DTO 校验、错误状态。
+- 深色移动 H5 工作台（`mobile/`）：钱包看板、链上行情与代币 K 线、扫链雷达、地址追踪、钱包记录、中文/英文切换与主题色。
+- NestJS 分层业务模块：`wallet`、`market`、`scanner`、`wallet-activity`、`agent-runs`、`research`、`execution`、`mint-monitor`、`sniper`、`delegation`、`watch`；统一响应、DTO 校验、错误状态。
 - 本机钱包可扫码登录；`GET /wallet/status` 是当前身份唯一事实源，持仓只读该连接钱包的原生 BNB / SOL（`NATIVE_ONLY`）。未连接时 identity / holdings 返回 409 `WALLET_NOT_CONNECTED`、`data:null`，不借账本回退。广播保持关闭；站外免费 Mint 的成功记录由 `data/baw-free-mints.json` 经 `npm run import:baw-mints` 入库后在工作台查看。
 - 未连接时首页价格条调用公开接口 `GET /api/v1/market/native-prices`，返回 Chainlink 官方 BNB/SOL 美元单价（无需钱包；两条喂价都在 BSC）。单路失败该字段为 `null` 并显示 `—`，未配置 `BSC_RPC_URL` 时返回 409 `TOKEN_RPC_UNSET`，两路都不可用时返回 502 `NATIVE_PRICES_UNAVAILABLE`；不回退 DEX/GMGN 行情，也不把 `null` 写成 `0`。已连接时优先使用持仓快照中的非空官方单价，缺失时再按资产回退到该公开接口；退出登录只清持仓查询缓存，保留公开官方价缓存。
+- 扫链页面（`/scanner`）提供 BSC / Solana 多因子只读观察、来源状态、可解释信号、状态跃迁提醒与影子报告；未知安全项不视为通过，数据源失败明确显示。策略与数据边界见 `docs/扫描策略/`。
 - BNB Agent 专属发射盘：展示 Flap Agent、Four Agent ID、gang.fun 的内盘新创建 / 即将发射 / 已迁移代币；显示真实来源、采样边界、预测合约与来源失败。
 - SOL / BNB Chain 市场：GMGN 1h 活跃代币列表与真实 OHLCV，DEX Screener 名称 / 合约搜索；代币详情页使用 TradingView 图表展示蜡烛图、成交量、十字线及多周期。带缓存、合并请求和限流冷却。
 - 地址追踪与雷达：支持在移动端管理 BSC / Solana 追踪钱包、查看链上交易活动流与多钱包共振雷达信号（`/watch`、`/radar`）。
-- KOL 观察（后端模块与接口）：共享名单同步进数据库后，按上海日期存储与查询 X 日常日报（每日总结、分类要点、可执行备注）；实时公开推文拉取可选，不依赖 `XAPI_KEY`。
 - 狙击手看板（移动端 [链上页](http://127.0.0.1:8081/market) 狙击手视图）：观察 Four.meme Agent ID 专属新盘。进场规则按 `agentid-sniper`（免费只通知、付费看进度 / Agent ID 钱包数 / 上限 / 资金是否还在、已开池跳过）。未知条件不会当成通过。总开关默认关闭；确认只记录 USDT 意图，本机不广播。
 - 独立数据库与迁移、一键启动、自动化测试、真实数据库 smoke。
-
-X 关注列表导入、定时推文采集、链上历史快照和提醒属于后续阶段；不会把示例 KOL 当成你的真实关注名单。
 
 ## 钱包日志与 Mint
 
@@ -56,14 +54,14 @@ X 关注列表导入、定时推文采集、链上历史快照和提醒属于后
 ```text
 mobile/                 Expo SDK 58 · React Native 0.88 · Expo Router · TS · Query · Axios · i18n · Zustand
   src/app/              Expo Router 文件路由页面组合
-  src/features/         业务模块（wallet / market / activity / watch / sniper）
+  src/features/         业务模块（wallet / market / scanner / activity / watch / sniper）
   src/services/         唯一 HTTP 客户端（http.ts）、QueryClient 与平台存储
   src/core/             公共基础层（HTTP、错误归一化、配置校验、主题、i18n、工具）
 server/                 NestJS 11 · Prisma 6 · PostgreSQL 16
   src/modules/wallet/   CLI 白名单桥接与扫码登录流程
   src/modules/market/   GMGN / DEX Screener 数据源、Chainlink 官方原生币单价、报价与缓存
+  src/modules/scanner/  多因子只读扫描、状态跃迁与影子报告
   src/modules/watch/    地址追踪与多钱包共振雷达
-  src/modules/kol/      controller → service → repository
   src/common/           全局响应、校验与访问来源策略
   prisma/migrations/    可复现数据库变更
 packages/contracts/     前后端共享的领域响应类型
@@ -81,18 +79,15 @@ npm run check          # server 与 mobile 的 lint / typecheck / test / build �
 npm run smoke          # 服务和数据库运行时：HTTP / 数据库检查，以及确认原子性、日志脱敏、钱包隔离、历史去重、执行互斥
 ```
 
-完整方案与边界见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)，接口见 [docs/API_CONTRACT.md](docs/API_CONTRACT.md)，验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。多钱包检测与执行分工见 [docs/MULTI_WALLET_DETECTION_EXECUTION.md](docs/MULTI_WALLET_DETECTION_EXECUTION.md)。项目 CI/CD、分支晋升与核心运行时时序图见 [docs/FLOWS.md](docs/FLOWS.md)。
+产品目标与分期需求见 [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md)，扫链策略与数据边界见 `docs/扫描策略/`。完整方案与边界见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)，接口见 [docs/API_CONTRACT.md](docs/API_CONTRACT.md)，验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。多钱包检测与执行分工见 [docs/MULTI_WALLET_DETECTION_EXECUTION.md](docs/MULTI_WALLET_DETECTION_EXECUTION.md)。项目 CI/CD、分支晋升与核心运行时时序图见 [docs/FLOWS.md](docs/FLOWS.md)。
 
 ## 配置
 
 配置样例位于 `server/.env.example`、`mobile/.env.example`。`.env`、日志及依赖不入库。本机开发后端默认监听 `127.0.0.1:9010`，前端默认通过 `mobile/.env` 中的 `EXPO_PUBLIC_API_BASE_URL=http://127.0.0.1:9010/api/v1` 访问；若修改后端端口，须同步调整 `EXPO_PUBLIC_API_BASE_URL`。预发构建通过 `EXPO_BASE_URL=/snk-onchain-agent`、`EXPO_PUBLIC_BASE_URL=/snk-onchain-agent` 与 `EXPO_PUBLIC_API_BASE_URL=/snk-onchain-agent/api/v1` 对齐同源路径前缀，后端通过 `APP_BIND` / `APP_PUBLIC_ORIGIN` 配合反代；本地数据库口令仅用于 loopback 开发容器，远程部署须提供独立凭证。测试/预发与新服务器的宿主机运行时准备清单（TradingView 静态资源、CLI 挂载、RPC）见 [deploy/README.md](deploy/README.md)。执行开关默认关闭（`AGENT_EXECUTION_ENABLED=false`）；投研中的可选社媒查询默认关闭，需单独启用并配置服务端 token。
 
-## 市场与 KOL 数据源
+## 市场数据源
 
 - 市场仅支持 `bsc`（BNB Chain）和 `solana`（SOL）。GMGN 使用本机 `gmgn-cli` 与现有 `~/.config/gmgn/.env` API Key，只执行 `market trending/kline` 白名单，不签名交易。可设置 `GMGN_CLI_PATH`。
-- KOL 观察读取已入库的 X 日常日报，按 Asia/Shanghai 日期展示每日总结和分类要点，不把单条推文当作主列表。共享名单同步不需要 `XAPI_KEY`。
-- 实时公开推文仍可用 xapi.to：在 `server/.env` 设置 `XAPI_KEY` 后重启，再手动同步。未设置时该拉取直接跳过，日报保持可用。不读取私人推文、不发帖、不导入个人关注列表。
-- 共享观察名单默认读取 `/home/box/.config/shared/x-mint-bloggers.json`（可用 `KOL_SHARED_WATCHLIST_PATH` 覆盖）。同步把总结、分类、备注和链接写入数据库；文件之后被覆盖不会删掉已入库日报。见 [docs/KOL_SHARED_WATCHLIST.md](docs/KOL_SHARED_WATCHLIST.md)。
 - DEX Screener 公共 REST API 没有公开 OHLCV 端点，负责搜索；K 线优先 GMGN，允许失败时使用独立 GeckoTerminal 序列（显式来源固定，不混合蜡烛）；缓存与 stale 宽限见 API 契约。代币详情图表由 TradingView 图表库渲染。榜单是供应商 1h 活跃集合，不能保证全部为 MEME，也不是安全审计。
-- 金额、价格、代币数量和百分比保持精确数值语义；表单与广播参数不受展示舍入影响，原始技术日志不重写。
+- 金额、价格、代币数量和百分比统一显示 6 位小数；数量悬浮可看精确源值，表单与广播参数不受展示舍入影响。原始技术日志不重写。
 - 狙击手名单来自币安公开 Pulse（Four.meme `openfour.meme.AgentIdExclusive`），不需要新的 API key。手动合约可用 `SNIPER_BSC_RPC_URL`（否则 `MARKET_BSC_RPC_URL`、`BSC_RPC_URL`）只读检查 bytecode 是否包含 Agent ID 登记合约 `0x60b9262456de011f7d15a54cdd8c48baaa8b022f`。未配置 RPC 时手动项保持未核实，不会被当成专属盘。

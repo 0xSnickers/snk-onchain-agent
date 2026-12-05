@@ -15,6 +15,7 @@ export interface TokenKlineChartProps {
   priceUsd?: string | null;
   interval: TvInterval;
   height?: number;
+  active?: boolean;
   showKol?: boolean;
   showMigration?: boolean;
   marksRefreshKey?: number;
@@ -42,7 +43,7 @@ export function TokenKlineChart({ height = 380 }: TokenKlineChartProps) {
         },
       ]}
     >
-      <MaterialSymbol name="candlestick_chart" size={24} color={colors.primary} />
+      <MaterialSymbol name="trending_up" size={24} color={colors.primary} />
       <Text style={[styles.text, { color: colors.mutedForeground }]}>
         {t('tokenDetail.nativeChartHint')}
       </Text>

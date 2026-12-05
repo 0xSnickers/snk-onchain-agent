@@ -23,6 +23,8 @@ export function buildKlineAvatarProxyUrl(rawUrl: string | null | undefined): str
   return `${base}/market/kline/avatar?url=${encodeURIComponent(rawUrl)}`;
 }
 
+const inflightKline = new Map<string, Promise<MarketKline>>();
+
 export const marketApi = {
   trendingTokens: (chain: MarketChain) =>
     http.get<MemeMarket>('/market/tokens', { params: { chain } }),
@@ -40,7 +42,14 @@ export const marketApi = {
     if (range?.from !== undefined) params.from = Math.floor(range.from);
     if (range?.to !== undefined) params.to = Math.floor(range.to);
     if (range?.source) params.source = range.source;
-    return http.get<MarketKline>('/market/kline', { params });
+    const dedupKey = `${chain}:${address}:${resolution}:${params.from ?? ''}:${params.to ?? ''}:${params.source ?? ''}`;
+    const existing = inflightKline.get(dedupKey);
+    if (existing) return existing;
+    const req = http.get<MarketKline>('/market/kline', { params }).finally(() => {
+      if (inflightKline.get(dedupKey) === req) inflightKline.delete(dedupKey);
+    });
+    inflightKline.set(dedupKey, req);
+    return req;
   },
   klineMarks: (
     chain: MarketChain,

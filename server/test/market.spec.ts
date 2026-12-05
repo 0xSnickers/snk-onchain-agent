@@ -1,3 +1,4 @@
+import { AppError } from "../src/common/http";
 import { DexscreenerProvider } from "../src/modules/market/dexscreener.provider";
 import { GmgnProvider } from "../src/modules/market/gmgn.provider";
 import { MarketService } from "../src/modules/market/market.service";
@@ -81,5 +82,67 @@ describe("MarketService", () => {
       "30s",
       { from: 1795830000, to: 1795833600 },
     );
+  });
+
+  it("retries transient UPSTREAM_UNAVAILABLE once and shares top boosts across chains", async () => {
+    const jsonMock = jest
+      .fn()
+      .mockRejectedValueOnce(
+        new AppError("UPSTREAM_UNAVAILABLE", "Upstream request failed or timed out"),
+      )
+      .mockResolvedValueOnce([
+        { chainId: "solana", tokenAddress: "So11111111111111111111111111111111111111112" },
+        { chainId: "solana", tokenAddress: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" },
+      ])
+      .mockResolvedValueOnce([
+        {
+          chainId: "solana",
+          dexId: "raydium",
+          pairAddress: "pair-1",
+          url: "https://dexscreener.com/solana/pair-1",
+          baseToken: {
+            symbol: "WSOL",
+            name: "Wrapped SOL",
+            address: "So11111111111111111111111111111111111111112",
+          },
+          quoteToken: { symbol: "USDC" },
+          priceUsd: "150.5",
+          liquidity: { usd: 500_000 },
+          volume: { h1: 80_000, h24: 900_000 },
+          priceChange: { h1: 3.2 },
+        },
+      ]);
+
+    const provider = new DexscreenerProvider({
+      json: jsonMock,
+    } as unknown as NetworkService);
+
+    const bscFeed = await provider.topBoostedScanFeed("bsc");
+    expect(bscFeed.items).toEqual([]);
+    const solFeed = await provider.topBoostedScanFeed("solana");
+    expect(solFeed.items).toHaveLength(1);
+    expect(solFeed.items[0]?.symbol).toBe("WSOL");
+
+    // 2 calls for boosts (1 transient fail + 1 retry) + 1 call for solana tokens (raw comma)
+    expect(jsonMock).toHaveBeenCalledTimes(3);
+    expect(jsonMock.mock.calls[2][0]).toBe(
+      "https://api.dexscreener.com/tokens/v1/solana/So11111111111111111111111111111111111111112,EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    );
+  });
+
+  it("propagates UPSTREAM_UNAVAILABLE honestly when boosts retries exhaust", async () => {
+    const jsonMock = jest
+      .fn()
+      .mockRejectedValue(
+        new AppError("UPSTREAM_UNAVAILABLE", "Upstream request failed or timed out"),
+      );
+    const provider = new DexscreenerProvider({
+      json: jsonMock,
+    } as unknown as NetworkService);
+
+    await expect(provider.topBoostedScanFeed("bsc")).rejects.toMatchObject({
+      code: "UPSTREAM_UNAVAILABLE",
+    });
+    expect(jsonMock).toHaveBeenCalledTimes(2);
   });
 });

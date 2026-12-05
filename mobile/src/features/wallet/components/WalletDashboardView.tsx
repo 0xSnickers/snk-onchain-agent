@@ -186,6 +186,33 @@ export function WalletDashboardView() {
         </View>
       </Pressable>
 
+      <Pressable
+        testID="wallet-activity-entry-btn"
+        accessibilityRole="button"
+        onPress={() => router.push('/activity')}
+        style={[
+          styles.shieldBar,
+          {
+            backgroundColor: colors.surfaceLow,
+            borderColor: colors.hairline,
+            borderRadius: radius.lg,
+            paddingHorizontal: spacing.md,
+          },
+        ]}
+      >
+        <View style={styles.shieldLeft}>
+          <MaterialSymbol name="receipt_long" size={18} color={colors.tertiary} />
+          <Text style={[styles.shieldTitle, { color: colors.foreground }]}>{t('wallet.activityEntryTitle')}</Text>
+          <Text numberOfLines={1} style={[styles.shieldMeta, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>
+            · {t('wallet.activityEntryMeta')}
+          </Text>
+        </View>
+        <View style={styles.shieldRight}>
+          <Text style={[styles.shieldCta, { color: colors.primary }]}>{t('wallet.activityEntryCta')}</Text>
+          <MaterialSymbol name="chevron_right" size={15} color={colors.primary} />
+        </View>
+      </Pressable>
+
       <WalletAssetsSection
         isStatusPending={false}
         statusError={statusQuery.isError ? statusQuery.error : null}

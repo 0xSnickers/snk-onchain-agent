@@ -1314,4 +1314,14 @@ describe('WalletDashboardView', () => {
     expect(screen.queryByTestId('wallet-native-prices-error')).toBeNull();
     expect(nativePricesSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('exposes the Activity & Run Logs entry on Home and routes to /activity', async () => {
+    jest.spyOn(walletApi, 'status').mockResolvedValue({ status: 'UNCONNECTED', login: null });
+
+    const screen = await renderWithProviders(<WalletDashboardView />);
+    await waitFor(() => expect(screen.getByTestId('wallet-activity-entry-btn')).toBeTruthy());
+
+    await fireEvent.press(screen.getByTestId('wallet-activity-entry-btn'));
+    expect(router.push).toHaveBeenCalledWith('/activity');
+  });
 });

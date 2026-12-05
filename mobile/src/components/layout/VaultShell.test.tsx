@@ -46,6 +46,8 @@ describe('VaultShell navigation semantics', () => {
   it('resolves root tabs and sub-pages accurately', () => {
     expect(resolveVaultNavState('/')).toEqual({ activeTab: 'wallet', isSubPage: false });
     expect(resolveVaultNavState('/market')).toEqual({ activeTab: 'market', isSubPage: false });
+    expect(resolveVaultNavState('/scanner')).toEqual({ activeTab: 'scanner', isSubPage: false });
+    expect(resolveVaultNavState('/activity')).toEqual({ activeTab: 'wallet', isSubPage: true });
     expect(resolveVaultNavState('/radar')).toEqual({ activeTab: 'radar', isSubPage: false });
     expect(resolveVaultNavState('/radar', 'radar')).toEqual({ activeTab: 'radar', isSubPage: false });
     expect(resolveVaultNavState('/settings')).toEqual({ activeTab: 'radar', isSubPage: false });
@@ -136,7 +138,8 @@ describe('VaultShell navigation semantics', () => {
     expect(radarShell.getByTestId('vault-tab-wallet')).toBeTruthy();
     expect(radarShell.getByTestId('vault-tab-market')).toBeTruthy();
     expect(radarShell.getByTestId('vault-fab-swap')).toBeTruthy();
-    expect(radarShell.getByTestId('vault-tab-activity')).toBeTruthy();
+    expect(radarShell.getByTestId('vault-tab-scanner')).toBeTruthy();
+    expect(radarShell.getByText('扫链')).toBeTruthy();
     expect(radarShell.getByText('雷达')).toBeTruthy();
 
     await fireEvent.press(radarShell.getByTestId('vault-header-settings-btn'));
@@ -188,7 +191,7 @@ describe('VaultShell navigation semantics', () => {
     expect(screen.getByTestId('vault-tab-wallet')).toBeTruthy();
     expect(screen.getByTestId('vault-tab-market')).toBeTruthy();
     expect(screen.getByTestId('vault-fab-swap')).toBeTruthy();
-    expect(screen.getByTestId('vault-tab-activity')).toBeTruthy();
+    expect(screen.getByTestId('vault-tab-scanner')).toBeTruthy();
     expect(screen.getByTestId('vault-tab-radar')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('vault-fab-swap'));

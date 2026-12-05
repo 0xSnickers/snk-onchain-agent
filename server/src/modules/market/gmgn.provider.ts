@@ -18,6 +18,17 @@ export const numberOrNull = (value: unknown): number | null => {
     : null;
 };
 const text = (v: unknown) => (typeof v === "string" ? v.slice(0, 160) : "");
+const boolFlag = (v: unknown): boolean | null => {
+  if (typeof v === "boolean") return v;
+  if (v === 1 || v === "1" || v === "true") return true;
+  if (v === 0 || v === "0" || v === "false") return false;
+  return null;
+};
+const rateToPercent = (v: unknown): number | null => {
+  const n = numberOrNull(v);
+  if (n === null || n < 0) return null;
+  return n <= 1 ? n * 100 : n;
+};
 const GMGN_MIN_SPACING_MS = 250;
 const GMGN_RETRY_DELAYS_MS = [400, 1200];
 
@@ -27,9 +38,17 @@ const sleep = (ms: number) =>
     timer.unref?.();
   });
 
+interface QueuedTask {
+  args: string[];
+  resolve: (value: Row) => void;
+  reject: (reason?: unknown) => void;
+}
+
 @Injectable()
 export class GmgnProvider {
-  private queue: Promise<void> = Promise.resolve();
+  private highQueue: QueuedTask[] = [];
+  private normalQueue: QueuedTask[] = [];
+  private draining = false;
   private inflight = new Map<string, Promise<Row>>();
   private blockedUntil = 0;
   private lastCallAt = 0;
@@ -38,21 +57,43 @@ export class GmgnProvider {
     return this.blockedUntil > Date.now();
   }
 
-  private run(args: string[]): Promise<Row> {
+  private run(
+    args: string[],
+    priority: "high" | "normal" = "normal",
+  ): Promise<Row> {
     const key = args.join("\0");
     const existing = this.inflight.get(key);
     if (existing) return existing;
-    const task = this.queue
-      .then(() => this.executeWithRetry(args))
-      .finally(() => {
-        if (this.inflight.get(key) === task) this.inflight.delete(key);
-      });
+
+    const task = new Promise<Row>((resolve, reject) => {
+      const entry: QueuedTask = { args, resolve, reject };
+      if (priority === "high") this.highQueue.push(entry);
+      else this.normalQueue.push(entry);
+      void this.drainQueue();
+    }).finally(() => {
+      if (this.inflight.get(key) === task) this.inflight.delete(key);
+    });
+
     this.inflight.set(key, task);
-    this.queue = task.then(
-      () => undefined,
-      () => undefined,
-    );
     return task;
+  }
+
+  private async drainQueue(): Promise<void> {
+    if (this.draining) return;
+    this.draining = true;
+    try {
+      while (this.highQueue.length > 0 || this.normalQueue.length > 0) {
+        const next = this.highQueue.shift() ?? this.normalQueue.shift()!;
+        try {
+          const result = await this.executeWithRetry(next.args);
+          next.resolve(result);
+        } catch (err) {
+          next.reject(err);
+        }
+      }
+    } finally {
+      this.draining = false;
+    }
   }
 
   private async executeWithRetry(args: string[]): Promise<Row> {
@@ -227,6 +268,90 @@ export class GmgnProvider {
       tokens,
     };
   }
+  async trendingScanFeed(chain: string) {
+    const data = await this.run([
+      "market",
+      "trending",
+      "--chain",
+      chain === "solana" ? "sol" : "bsc",
+      "--interval",
+      "1h",
+      "--limit",
+      "30",
+    ]);
+    if (!Array.isArray(data.rank))
+      throw new AppError("GMGN_INVALID_RESPONSE", "GMGN rank data is missing");
+    const seen = new Set<string>();
+    const items = (data.rank as Row[])
+      .filter((r) => {
+        const address = text(r.address);
+        const id = chain === "bsc" ? address.toLowerCase() : address;
+        if (
+          !validMarketAddress(chain, address) ||
+          seen.has(id) ||
+          (r.chain && r.chain !== (chain === "solana" ? "sol" : chain))
+        )
+          return false;
+        seen.add(id);
+        return true;
+      })
+      .slice(0, 30)
+      .map((r, index) => {
+        const rawTop10 = numberOrNull(r.top_10_holder_rate);
+        const top10HolderPercent =
+          rawTop10 === null ? null : rawTop10 <= 1 ? rawTop10 * 100 : rawTop10;
+        const rawBurn = numberOrNull(r.burn_ratio);
+        const poolBurnedRatio =
+          rawBurn === null ? null : rawBurn > 1 ? rawBurn / 100 : rawBurn;
+        const rawOpen = numberOrNull(r.open_timestamp);
+        const tokenCreatedAt =
+          rawOpen !== null && rawOpen > 0
+            ? new Date(rawOpen > 1e11 ? rawOpen : rawOpen * 1000)
+            : null;
+        const isHoneypot =
+          boolFlag(r.is_honeypot) ?? boolFlag(r.honeypot);
+        const renounced =
+          chain === "solana"
+            ? boolFlag(r.renounced_mint)
+            : (boolFlag(r.is_renounced) ?? boolFlag(r.renounced));
+        const renouncedFreeze =
+          chain === "solana" ? boolFlag(r.renounced_freeze_account) : null;
+        return {
+          chain,
+          address: text(r.address),
+          symbol: text(r.symbol),
+          name: text(r.name),
+          imageUrl: imageUrl(r.logo),
+          priceUsd: numberOrNull(r.price),
+          change1hPercent: numberOrNull(r.price_change_percent1h),
+          volume1hUsd: numberOrNull(r.volume),
+          liquidityUsd: numberOrNull(r.liquidity),
+          marketCapUsd: numberOrNull(r.market_cap),
+          holders: numberOrNull(r.holder_count),
+          buys1h: numberOrNull(r.buys),
+          sells1h: numberOrNull(r.sells),
+          top10HolderPercent,
+          isHoneypot,
+          renounced,
+          renouncedFreeze,
+          bundlerRatePercent: rateToPercent(r.bundler_rate),
+          ratTraderPercent: rateToPercent(r.rat_trader_amount_rate),
+          devHoldPercent: rateToPercent(r.dev_team_hold_rate),
+          sellTaxPercent: rateToPercent(r.sell_tax),
+          poolBurnedRatio,
+          platform: text(r.launchpad_platform) || null,
+          rankPosition: index + 1,
+          tokenCreatedAt,
+          url: `https://gmgn.ai/${chain === "solana" ? "sol" : "bsc"}/token/${encodeURIComponent(text(r.address))}`,
+        };
+      });
+    return {
+      source: "GMGN_TRENDING" as const,
+      chain,
+      fetchedAt: new Date().toISOString(),
+      items,
+    };
+  }
   async kline(
     chain: string,
     address: string,
@@ -251,7 +376,7 @@ export class GmgnProvider {
     ];
     if (range?.from !== undefined) args.push("--from", String(range.from));
     if (range?.to !== undefined) args.push("--to", String(range.to));
-    const data = await this.run(args);
+    const data = await this.run(args, "high");
     if (!Array.isArray(data.list))
       throw new AppError(
         "GMGN_INVALID_RESPONSE",

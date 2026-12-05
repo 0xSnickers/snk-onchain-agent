@@ -391,3 +391,117 @@ model WatchDayJob {
   @@id([walletId, date])
   @@index([nextRunAt])
 }
+
+model ScannerSnapshot {
+  id String @id @default(uuid()) @db.Uuid
+  chain String
+  tokenAddress String
+  tokenAddressNormalized String
+  symbol String @default("")
+  name String @default("")
+  imageUrl String?
+  platform String?
+  source String
+  priceUsd Float?
+  liquidityUsd Float?
+  marketCapUsd Float?
+  volume1hUsd Float?
+  volume24hUsd Float?
+  change1hPercent Float?
+  holders Int?
+  buys1h Int?
+  sells1h Int?
+  smartWalletBuys Int?
+  smartWalletSells Int?
+  smartWalletNetUsd Float?
+  top10HolderPercent Float?
+  isHoneypot Boolean?
+  renounced Boolean?
+  poolBurnedRatio Float?
+  launchpadProgress Float?
+  rankPosition Int?
+  tokenCreatedAt DateTime? @db.Timestamptz(3)
+  sampledAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([chain, tokenAddressNormalized, sampledAt])
+  @@index([chain, sampledAt])
+}
+
+model ScannerSignal {
+  id String @id @default(uuid()) @db.Uuid
+  chain String
+  tokenAddress String
+  tokenAddressNormalized String
+  symbol String @default("")
+  name String @default("")
+  imageUrl String?
+  platform String?
+  url String @default("")
+  lifecycleStage String @default("SECONDARY_ACTIVE")
+  state String @default("WARMING_UP")
+  tier String @default("NONE")
+  marketRegime String @default("NORMAL")
+  compositeScore Float @default(0)
+  confidence Float @default(0)
+  crossSectionalPercentile Float @default(0)
+  priceUsd Float?
+  liquidityUsd Float?
+  marketCapUsd Float?
+  volume1hUsd Float?
+  change1hPercent Float?
+  holders Int?
+  smartWalletBuys1h Int @default(0)
+  smartWalletSells1h Int @default(0)
+  maxPositionUsd Float?
+  antiChaseDeviationPct Float?
+  snapshotCount Int @default(0)
+  detailsJson Json @default("{}")
+  triggeredAt DateTime? @db.Timestamptz(3)
+  triggerPriceUsd Float?
+  peakPriceSinceTrigger Float?
+  troughPriceSinceTrigger Float?
+  invalidatedAt DateTime? @db.Timestamptz(3)
+  invalidatedPriceUsd Float?
+  invalidationReason String?
+  firstSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  lastEvaluatedAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@unique([chain, tokenAddressNormalized])
+  @@index([chain, state, compositeScore])
+  @@index([chain, lastEvaluatedAt])
+}
+
+model ScannerScanRun {
+  id String @id @default(uuid()) @db.Uuid
+  chain String
+  trigger String @default("MANUAL")
+  status String @default("SUCCEEDED")
+  marketRegime String @default("NORMAL")
+  universeCount Int @default(0)
+  passedGateCount Int @default(0)
+  activeCount Int @default(0)
+  platinumCount Int @default(0)
+  silverCount Int @default(0)
+  sourcesJson Json @default("[]")
+  startedAt DateTime @default(now()) @db.Timestamptz(3)
+  finishedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([chain, startedAt])
+}
+
+model ScannerAlert {
+  id String @id @default(uuid()) @db.Uuid
+  chain String
+  signalId String @db.Uuid
+  tokenAddress String
+  symbol String @default("")
+  kind String
+  fromState String
+  toState String
+  tier String @default("NONE")
+  priceUsd Float?
+  maxPositionUsd Float?
+  reason String @default("")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  readAt DateTime? @db.Timestamptz(3)
+  @@index([chain, createdAt])
+  @@index([signalId, kind, createdAt])
+}

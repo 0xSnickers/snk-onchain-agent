@@ -27,7 +27,7 @@ export function tokenSnapshotKey(chain: MarketChain, address: string): string {
 
 interface TokenSnapshotState {
   snapshots: Record<string, TokenSnapshot>;
-  remember: (item: UnifiedTokenItem) => void;
+  remember: (item: TokenSnapshot & { chain: MarketChain; address: string }) => void;
 }
 
 export const useTokenSnapshotStore = create<TokenSnapshotState>((set) => ({

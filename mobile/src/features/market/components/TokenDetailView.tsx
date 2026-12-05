@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { KlineMark, KlineSource, MarketChain, MarketTokenOverview } from '@snk/contracts';
 import type { DatafeedBar } from '@snk-tradingview-lib/datafeed';
@@ -35,6 +35,7 @@ export function TokenDetailView() {
   const { t } = useTranslation();
   const { colors, fonts, radius } = useAppTheme();
   const params = useLocalSearchParams<{ chain?: string | string[]; address?: string | string[] }>();
+  const pathname = usePathname();
   const setActiveChain = useWalletUiStore((state) => state.setActiveChain);
   const openQuickBuy = useWalletUiStore((state) => state.openQuickBuy);
   const showToast = useWalletUiStore((state) => state.showToast);
@@ -42,6 +43,11 @@ export function TokenDetailView() {
   const rawChain = pickParam(params.chain);
   const chain: MarketChain = rawChain === 'solana' ? 'solana' : 'bsc';
   const address = pickParam(params.address).trim();
+  const isRouteActive =
+    !pathname ||
+    (chain === 'bsc'
+      ? pathname.toLowerCase().endsWith(`/token/bsc/${address.toLowerCase()}`)
+      : pathname.endsWith(`/token/solana/${address}`));
   // Align global activeChain once per token route entry (including before cold-start hydration completes)
   // so persisted storage cannot clobber deep links, while user-initiated top-bar switches are never reverted.
   useEffect(() => {
@@ -82,7 +88,7 @@ export function TokenDetailView() {
 
   useWatchStream({
     chain,
-    enabled: address.length > 0 && showKol,
+    enabled: isRouteActive && address.length > 0 && showKol,
     onTrade: () => setMarksRefreshKey((k) => k + 1),
   });
 
@@ -199,6 +205,7 @@ export function TokenDetailView() {
         priceUsd={paramPriceUsd}
         interval={interval}
         height={380}
+        active={isRouteActive}
         showKol={showKol}
         showMigration={showMigration}
         marksRefreshKey={marksRefreshKey}

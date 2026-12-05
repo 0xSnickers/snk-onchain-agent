@@ -39,7 +39,7 @@ const apps = [];
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const envSnapshot = async () => {
   const values = {};
-  for (const path of [".env", "server/.env", "mobile/.env", "web/.env"])
+  for (const path of [".env", "server/.env", "mobile/.env"])
     try {
       values[path] = digest(await readFile(resolve(root, path)));
     } catch (error) {

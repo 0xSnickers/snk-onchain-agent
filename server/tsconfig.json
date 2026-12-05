@@ -16,5 +16,8 @@
     "strict": true,
     "strictPropertyInitialization": false
   },
-  "include": ["src", "test"]
+  "include": ["src", "test"],
+  "watchOptions": {
+    "excludeDirectories": ["**/node_modules", "dist"]
+  }
 }

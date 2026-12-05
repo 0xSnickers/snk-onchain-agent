@@ -11,7 +11,7 @@ import { useAppTheme } from '@/theme/useAppTheme';
 import { VaultHeader } from './VaultHeader';
 import { vaultShellStyles as styles } from './vaultShellStyles';
 
-export type VaultTabKey = 'wallet' | 'market' | 'activity' | 'radar';
+export type VaultTabKey = 'wallet' | 'market' | 'scanner' | 'radar';
 
 export interface VaultNavState {
   activeTab: VaultTabKey | undefined;
@@ -21,7 +21,7 @@ export interface VaultNavState {
 interface TabItem {
   key: VaultTabKey;
   icon: string;
-  href: '/' | '/market' | '/activity' | '/radar';
+  href: '/' | '/market' | '/scanner' | '/radar';
 }
 
 const LEFT_TABS: TabItem[] = [
@@ -30,7 +30,7 @@ const LEFT_TABS: TabItem[] = [
 ];
 
 const RIGHT_TABS: TabItem[] = [
-  { key: 'activity', icon: 'receipt_long', href: '/activity' },
+  { key: 'scanner', icon: 'auto_mode', href: '/scanner' },
   { key: 'radar', icon: 'radar', href: '/radar' },
 ];
 
@@ -39,8 +39,8 @@ export function resolveVaultNavState(pathname: string, explicitTab?: VaultTabKey
   if (pathname === '/market' || pathname === '/market/') {
     return { activeTab: explicitTab ?? 'market', isSubPage: false };
   }
-  if (pathname === '/activity' || pathname === '/activity/') {
-    return { activeTab: explicitTab ?? 'activity', isSubPage: false };
+  if (pathname === '/scanner' || pathname === '/scanner/') {
+    return { activeTab: explicitTab ?? 'scanner', isSubPage: false };
   }
   if (
     pathname === '/radar' ||
@@ -56,12 +56,13 @@ export function resolveVaultNavState(pathname: string, explicitTab?: VaultTabKey
   if (
     pathname.startsWith('/send') ||
     pathname.startsWith('/receive') ||
-    pathname.startsWith('/connect')
+    pathname.startsWith('/connect') ||
+    pathname.startsWith('/activity')
   ) {
     return { activeTab: explicitTab ?? 'wallet', isSubPage: true };
   }
   if (pathname.startsWith('/market')) return { activeTab: explicitTab ?? 'market', isSubPage: true };
-  if (pathname.startsWith('/activity')) return { activeTab: explicitTab ?? 'activity', isSubPage: true };
+  if (pathname.startsWith('/scanner')) return { activeTab: explicitTab ?? 'scanner', isSubPage: true };
   if (pathname.startsWith('/radar') || pathname.startsWith('/settings')) {
     return { activeTab: explicitTab ?? 'radar', isSubPage: true };
   }

@@ -13,13 +13,9 @@
 | GET /wallet/holdings | chain=bsc/solana，默认 bsc | 当前连接钱包的原生 BNB / SOL 链上余额；`coverage=NATIVE_ONLY`。含 `stale`、`refreshError`、`maxAgeMs`，详见下文；不从账本补余额/身份 |
 | GET /market/pairs | q: 1–80 字符，默认 BNB；chain 默认 bsc | `{ source, fetchedAt, query, chain, pairs }` |
 | GET /market/native-prices | — | 公开官方 BNB/SOL 美元单价（无需钱包）：`{ source: "CHAINLINK", quoteChain: "bsc", bnbPriceUsd, solPriceUsd, fetchedAt }`；单路失败为 null，两路不可用报错 |
-| GET /kols | — | `{ accounts: Kol[], x: { configured, state: "READY" | "OPTIONAL" } }`。`OPTIONAL` 表示未配置 XAPI_KEY，列表和日报仍可用 |
-| POST /kols | `{ handle, note? }` | Kol；相同 handle 更新备注，大小写不敏感 |
-| DELETE /kols/:id | UUID | `{ removed: true }`，幂等 |
 
 市场 `chain` 枚举：bsc / solana（BNB Chain / SOL）；其余值返回 400。市场值为空时返回 null，零值不等于缺失。USD 由前端格式化；币价未知的余额价值显示 `—`。
 
-`Kol = { id, handle, note, createdAt }`。handle 为 1–15 位 ASCII 字母、数字、下划线；不含 @。note 最多 500 字符，默认空串；额外 body 字段拒绝。
 当前身份只由 `GET /wallet/status` 驱动。CONNECTED 状态与地址投影进程内缓存 2 秒，同一在途请求合并；非连接态/失败不缓存，signin/signout 与连接版本变化失效。CLI 凭证只留 CLI。`GET /wallet/identity?chain=bsc|solana&walletScope=...` 返回当前链 `{scope,address,addresses,addressSource:"WALLET_STATUS_ADDRESSES"}`；可选 scope 只用于比对当前身份，不用于选择历史钱包。不匹配为409 `WALLET_CHANGED`；链地址缺失/非法/不唯一为409 `WALLET_ADDRESS_MISSING`。
 
 未连接（含 AUTHORIZING / CREATING）访问 identity / holdings 固定409 `WALLET_NOT_CONNECTED`、`data:null`；status 上游失败明确报错，既有账本或缓存不授予连接身份。`GET /wallet/overview`、`POST /wallet/activity/sync`及旧 Mint 执行入口仍409 `WALLET_DELEGATED`，这是保留入口的拒绝码，不是当前钱包状态。历史活动/运行分区与当前身份分开，见多钱包章节；market 报价/兑换见下文。
@@ -114,58 +110,21 @@
 
 `GET /wallet/status` 在已有未过期、WAITING 的新配对且旧会话查询失败时，返回 `{ status: "AUTHORIZING", login, statusError: { code, message } }`。AUTHORIZING 不表示 CONNECTED；错误字段明确保留上游失败，前端继续展示官方链接和配对码。无有效配对时仍按原 HTTP 错误返回，不伪装成未连接或空资产。登录成功后不等待旧状态刷新即可解除按钮 loading；用户点击时预留新标签页，成功后跳转原样官方 URL，浏览器拦截时提供显式链接。
 
-## v0.3 SOL / BNB 市场与 KOL 公开推文
+## v0.3 SOL / BNB 市场数据
 
 | 接口 | 输入 | 返回 |
 |---|---|---|
 | GET /market/tokens | chain=bsc/solana，默认 bsc | MemeMarket：source=GMGN、chain、interval=1h、fetchedAt、tokens |
-| GET /kols/:id/posts | UUID | source=xapi.to、kolId、posts（最近100）、nextCursor、lastSyncedAt、error |
-| POST /kols/:id/sync | UUID，body={more?:boolean}，默认false | source=xapi.to、imported（本页观察条数，可能包含更新）、fetchedAt |
 | GET /market/kline | chain、完整 address、resolution=30s/1m/5m/15m/1h/4h/1d（默认15m），from?/to? Unix秒，source?=GMGN/GECKOTERMINAL | MarketKline：source、chain、address、resolution、fetchedAt、candles、可选 stale |
 
 MemeToken 含 chain/address/symbol/name/priceUsd/changePercent/volumeUsd/liquidityUsd/marketCapUsd/holders/platform/url；涨跌和成交量为1h；`/market/pairs` 搜索仍为24h数据，页面分开标明窗口。榜单不限 MEME 标签。K 线包含 Unix 秒 time、open/high/low/close（USD）、volumeUsd；最多500根、时间升序去重，毫秒时间规范到秒，畸形OHLC报错，不填充虚构蜡烛。交易价格数据保留源精度。页面按数量级显示：不小于 0.000001 的价格最多 6 位小数并去掉尾随 0，更小的价格继续保留有效数字，不把非零价格收成 0.000000。
 
 GMGN `market trending/kline --raw` 通过固定参数 execFile 执行，接收现有CLI的直接data及code/data格式；私钥不参与读取。市场 service 缓存最多250项，同key在途合并；tokens TTL 60秒、额外 stale 宽限120秒；实时 kline TTL 12秒、额外宽限60秒；to 早于当前120秒的历史窗 TTL 300秒、额外宽限900秒。历史窗按 resolution 对齐时间桶；key含来源、完整chain/address/resolution/from/to（SOL保留大小写）。上游失败时宽限内可返回 `stale=true` 的原快照，保留 fetchedAt，不代表本次供应商成功。
 
-xapi.to仅调用官方能力网关 `https://action.xapi.to/v1/actions/execute` 的 `twitter.user_by_screen_name`、`twitter.user_tweets`，认证头读取服务端XAPI_KEY，不允许前端传任意action/URL。只采集选中账号本人公开推文，忽略其他作者的会话/转推条目，不导入个人关注列表。正文作为普通不可信文本展示，无钱包执行关联。posts含id/kolId/postId/text/authorId/authorHandle/postedAt/likes/reposts/replies/fetchedAt；未知时间/计数为null。先取稳定userId，本页upsert及账号检查点在同一事务提交，唯一键kolId+postId；删除KOL级联删除其推文。失败保留旧数据、记录error，不推进成功时间或分页cursor。每账号60秒冷却，单页最多200条、GET最近100条；未做后台调度。XAPI_NOT_CONFIGURED/KOL_SYNC_BUSY/KOL_NO_MORE（409）、KOL_SYNC_COOLDOWN（429）、KOL_NOT_FOUND（404），上游失败502，不返回伪成功空列表。
 默认优先 GMGN；无可用 GMGN 缓存且发生允许的限流/超时/不可用/未配置错误时，可返回独立 GeckoTerminal 全序列（仅其支持周期且未冷却时）。显式 source 会固定供应商，不混合两个来源的蜡烛。GMGN CLI 串行；限流冷却拒绝新 CLI 请求，不自动重试失败调用。错误GMGN_NOT_CONFIGURED（409）、GMGN_RATE_LIMITED（429）、GMGN_UNAVAILABLE/GMGN_INVALID_RESPONSE（502）、INVALID_MARKET_ADDRESS（400）、INVALID_KLINE_RANGE（400）；Gecko 不支持周期为400 `GECKO_UNSUPPORTED_RESOLUTION`、无可用池为404 `GECKO_NO_POOL`。DEX 搜索缓存仍为60秒/100查询，与上述市场缓存分开。
 
-xapi.to Action 网关认证使用官方 CLI 对应的 `XAPI-Key` 头。网关可能以HTTP200返回 `{success:false,error:{code,...}}`；服务端显式映射为XAPI_AUTH_FAILED（409）、XAPI_QUOTA_EXCEEDED（402）、XAPI_RATE_LIMITED（429）或XAPI_UPSTREAM_ERROR（502），不误报成功或空数据，不向页面透传原始敏感错误字段。
+### 代币图片
 
-### KOL 昵称
-
-`Kol` 新增 `displayName: string | null`，来自 xapi.to profile 的 `name`，不使用示例或推测昵称。未知时前端回退handle。手动同步时对缺少昵称的账号补查profile；稳定userId不匹配时返回KOL_IDENTITY_CHANGED（409），拒绝将观察对象替换为被重新分配handle的账号。昵称与本页推文/成功检查点在同一事务更新，不在页面加载时触发付费profile调用。
-
-### KOL 分类与编辑
-
-`Kol` 的 category 为 DAILY/MEME/AIRDROP/AGENT_WALLET_MINT，默认 DAILY，分别展示为日常关注/MEME/撸空投/Agent Wallet 打新。POST /kols 支持 category；PATCH /kols/:id 接收 `{handle,category}`，返回公开 Kol 字段。重复 handle 返回 KOL_ALREADY_EXISTS（409）。修改分类保留昵称和推文；更换 handle 时清除旧身份和该条目的推文缓存，等待重新同步。UI 保存前显示该行为提示。编辑与同步落库使用同一行锁，旧 handle 的在途同步返回 KOL_CHANGED（409），不会把旧账号推文写到新账号。研究备注入口及展示移除；legacy note 字段仅为兼容保留，不用于分类。
-
-`GET /kols` 的每条 Kol 还包含 `source`（`MANUAL` 或 `SHARED`）、`lastSyncedAt`（无成功同步时为 null）和 `syncError`（最近一次推文同步错误，无则为 null）。`source=SHARED` 表示该 handle 来自共享观察名单；手工添加且未被同 handle 覆盖的账号保持 `MANUAL`。
-
-### 共享观察名单
-
-`POST /kols/sync-shared` 无业务 body。读取 `KOL_SHARED_WATCHLIST_PATH`，未设置时默认 `/home/box/.config/shared/x-mint-bloggers.json`。文件 schema 必须为 `agent-wallet-manager/x-mint-bloggers@1`。分类优先用文件内 `snkKolHint.categoryMap` 的合法值，否则使用：
-
-| 文件分类 | 应用分类 |
-|---|---|
-| daily | DAILY |
-| meme | MEME |
-| airdrop | AIRDROP |
-| agent_wallet_mint | AGENT_WALLET_MINT |
-
-账号对象为 `{ handle, xUrl, notes, projects[] }`。文件若另有这些字段，一并入库，没有则留空，不编造：顶层 `dailySummary` / `summary` / `digest`、`reportDate` 或 `date`（`YYYY-MM-DD`）、`generatedAt`、`updatedAt`；分类上的 `label`、`summary`、`highlights[]`、`actions[]` / `actionableNotes[]`；账号上的 `summary` / `highlight`、`tweetUrl` / `tweetUrls` / `statusUrl` / `postUrl`、`posts[].url`，以及 `projects` 里的 `https://x.com|twitter.com/{handle}/status/{id}`。handle 可带或不带 `@`，入库为小写且不含 `@`。按 handle 大小写不敏感 upsert 当前行：缺失则创建，已存在则更新 category、note、profileUrl、projects、账号 summary 和 `source=SHARED`。不删除文件里没有的账号，不改昵称、头像、已采集推文或 xapi 检查点，也不调用 xapi。
-
-每次内容哈希变化都会新增一份快照（`KolSharedReport` + 分类段 + 账号行），旧快照保留。相同哈希只补当前行，不复制快照。`reportDate` 是 Asia/Shanghai 日历日：优先文件里的 `reportDate`/`date`，否则用 `generatedAt` 或 `updatedAt` 换算，都没有时用本次入库时刻。账号从文件消失不会抹掉已入库快照。
-
-成功 201，data 为 `{ created, updated, skipped, categories, report }`。`report` 为 `{ id, ingested, reportDate, entries }`。`categories` 是四个应用分类下、文件中有效且唯一的账号数。`skipped` 包含非法 handle、与 xUrl 冲突、未知分类、文件内重复项，以及当前行已与文件一致的账号。文件缺失、不是普通文件或不可读：409 `SHARED_WATCHLIST_UNAVAILABLE`。JSON 非法、schema 不符或超过 500 条：409 `SHARED_WATCHLIST_INVALID`。不以空名单伪装成功。
-
-`GET /kols/reports` 只读数据库，按 `reportDate` 倒序最多 30 个上海日。每天 `latest` 是该日最晚入库的快照，`earlier` 最多 5 份更早快照，`earlierCount` 是该日更早快照总数。快照含 `summary`（每日总结）和 `sections[]`（分类、要点 highlights、可执行备注 actions、账号 note / 出处链接）。不调用 xapi。
-
-`POST /kols/:id/sync` 仍是可选的实时推文拉取。`XAPI_KEY` 未设置或只有空白时返回 200 `{ source:"xapi.to", imported:0, skipped:true, reason:"XAPI_OPTIONAL" }`，不写 `syncError`，不请求上游。配置了 key 之后的错误码不变。观察页不要求先配置该 key。
-
-### 头像与代币图片
-
-- `Kol.avatarUrl?: string | null`：xapi.to 公开资料头像。手动同步时补齐缺少的昵称/头像；更改账号会清除旧头像。
 - `MemeToken.imageUrl?` / `MarketPair.imageUrl?`：GMGN `logo` / DexScreener `info.imageUrl`。仅保留 HTTPS 图片 URL。
 - 图片由浏览器按需加载，不发送 Referer；缺图或失败回退简称，不以链图标代替代币图片。
 - `GET /market/kline/avatar?url=...` 成功为图片字节，不包 JSON 信封；Content-Type 为上游已检查的图片类型，`Cache-Control: public, max-age=1800`。仅接受现有 HTTPS 主机白名单入口；这不承诺逐跳重定向核验或下载前体积限制，相关增强不在本片。失败仍走统一错误信封。
@@ -426,3 +385,20 @@ Pump native SellV3 增加严格的自 CPI 交叉证明：保留官方账户槽�
   - `BSC_RPC_URL` 未配置或为空：HTTP 409 `TOKEN_RPC_UNSET`（message 为 `Configure this chain RPC on the local server`），`data: null`。
   - `BSC_RPC_URL` 已配置但两路官方价均不可用（超时、新鲜度校验失败、RPC URL 非法、链不匹配或上游错误等）：HTTP 502 `NATIVE_PRICES_UNAVAILABLE`（message 为 `Official native USD prices are unavailable`），`data: null`。
 - 安全与边界：响应与日志绝不输出 RPC URL、密钥、钱包地址或 feed 原始上游报文。`GET /wallet/holdings` 的连接态校验、409 `WALLET_NOT_CONNECTED` 与 last-good 语义保持不变。
+
+## 扫链多因子策略接口（2026-12-02）
+
+只读 Meme 多因子扫描雷达（策略文档见 `docs/扫描策略/`，迁移 `20261202000000_meme_scanner`），共享契约见 `packages/contracts/src/scanner.d.ts`。
+
+| Method / path | 输入 | data |
+|---|---|---|
+| GET /scanner/board | `chain=bsc\|solana`（默认 `bsc`），`state=ALL\|ACTIVE\|PLATINUM\|SILVER\|CANDIDATE\|WARMING_UP\|COOLING\|INVALIDATED\|BLOCKED`，`stage=ALL\|LAUNCHPAD_PRE\|MIGRATED_FRESH\|SECONDARY_ACTIVE` | `ScannerBoardResponse`：市场 Regime、最近扫描时间与耗时、快照保留天数、状态跃迁提醒、状态统计、影子评估与逐来源状态 |
+| POST /scanner/scan | `{ chain?: "bsc" \| "solana" }` | `ScannerScanTriggerResponse`：触发真实采样、落库快照、运行策略与状态机、记录运行结果并返回最新看板 |
+| GET /scanner/signals/:id | UUID | `ScannerSignalDetailResponse`：单条信号详情与最近 30 条真实同源历史快照 |
+| POST /scanner/alerts/:id/read | UUID | `{ read: true }`：标记单条扫链跃迁提醒已读 |
+| POST /scanner/alerts/read-all | `{ chain?: "bsc" \| "solana" }` | `{ updated }`：标记该链全部未读扫链提醒已读 |
+| GET /scanner/shadow-report | `chain=bsc\|solana`，`days=1–30`（默认 7） | `ScannerShadowReportResponse`：档位区分度、硬门槛拦截、扫描耗时、Regime 分布、来源可靠性及样本表现 |
+
+- 仅消费真实上游；任一来源失败均在响应中明确记录，不以空数据掩盖失败。
+- 导数严格按同源连续快照计算；快照不足时保留 `WARMING_UP` 与 `null`，不跨源混算。未知安全项为 `UNKNOWN`，禁止评为白金档。
+- 移动端底部导航由「扫链」（`/scanner`）替代原记录槽位；原 `/activity` 页面保留，首页提供「交易与运行记录」入口。

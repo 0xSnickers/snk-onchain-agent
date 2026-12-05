@@ -29,6 +29,7 @@ export interface TokenKlineChartProps {
   priceUsd?: string | null;
   interval: TvInterval;
   height?: number;
+  active?: boolean;
   showKol?: boolean;
   showMigration?: boolean;
   marksRefreshKey?: number;
@@ -61,6 +62,7 @@ export function TokenKlineChart({
   priceUsd,
   interval,
   height = 380,
+  active = true,
   showKol = true,
   showMigration = true,
   marksRefreshKey = 0,
@@ -120,6 +122,7 @@ export function TokenKlineChart({
         symbolLabel: symbol,
         platform,
         priceUsd,
+        skipPreReadyBackfillMinBars: 1,
         onMarksResolved: (_lookup, summary) => setMarksSummary(summary),
         onTokenOverview: (ov) => setTokenOverview(ov),
         onSourceResolved: (src) => setKlineSource(src),
@@ -141,6 +144,11 @@ export function TokenKlineChart({
   }, [session, symbol, platform, priceUsd]);
 
   useEffect(() => {
+    session.setActive(active);
+  }, [session, active]);
+
+  useEffect(() => {
+    session.prefetch(intervalRef.current);
     return () => {
       controllerRef.current = null;
     };
@@ -169,6 +177,7 @@ export function TokenKlineChart({
 
   const handleReady = (controller: ChartController) => {
     controllerRef.current = controller;
+    session.markChartReady();
     setChartReady(true);
     try {
       const widget = controller.widget as unknown as TvWidgetMarksApi;

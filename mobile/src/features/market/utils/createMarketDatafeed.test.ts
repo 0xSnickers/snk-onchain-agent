@@ -1,3 +1,4 @@
+import { http } from '@/services/http';
 import { marketApi } from '../api/marketApi';
 import {
   computeTokenPriceScale,
@@ -183,5 +184,97 @@ describe('createMarketDatafeed', () => {
     expect(backfill.bars).toHaveLength(0);
     expect(backfill.meta.noData).toBe(true);
     expect(onError).toHaveBeenLastCalledWith(null);
+  });
+
+  it('skips pre-ready automatic backfill cascades even for young tokens when skipPreReadyBackfillMinBars=1', async () => {
+    const candles = Array.from({ length: 12 }, (_, idx) => ({
+      time: 1795800000 + idx * 60,
+      open: 0.01,
+      high: 0.012,
+      low: 0.009,
+      close: 0.011,
+      volumeUsd: 1000,
+    }));
+    const klineSpy = jest.spyOn(marketApi, 'kline').mockResolvedValue({
+      source: 'GMGN',
+      chain: 'bsc',
+      address: '0xb6472745825f13306cbffe56bd1552626f027777',
+      resolution: '1m',
+      fetchedAt: '2026-12-02T07:00:00Z',
+      candles,
+    });
+
+    let ready = false;
+    const datafeed = createMarketDatafeed({
+      chain: 'bsc',
+      address: '0xb6472745825f13306cbffe56bd1552626f027777',
+      symbolLabel: 'FAST',
+      skipPreReadyBackfillMinBars: 1,
+      isChartReady: () => ready,
+    });
+
+    await new Promise((resolve, reject) => {
+      datafeed.getBars(
+        { name: 'bsc:0xb6472745825f13306cbffe56bd1552626f027777' },
+        '1',
+        { from: 1795700000, to: 1795810000, countBack: 300, firstDataRequest: true },
+        resolve,
+        reject,
+      );
+    });
+    expect(klineSpy).toHaveBeenCalledTimes(1);
+
+    // Pre-ready automatic backfill is short-circuited without hitting backend again
+    const preReadyBackfill = await new Promise<{ bars: unknown[]; meta: { noData: boolean } }>(
+      (resolve, reject) => {
+        datafeed.getBars(
+          { name: 'bsc:0xb6472745825f13306cbffe56bd1552626f027777' },
+          '1',
+          { from: 1795700000, to: 1795800000, countBack: 300, firstDataRequest: false },
+          (bars, meta) => resolve({ bars, meta }),
+          reject,
+        );
+      },
+    );
+    expect(klineSpy).toHaveBeenCalledTimes(1);
+    expect(preReadyBackfill.meta.noData).toBe(true);
+
+    // Once chartReady is true, user-triggered historical pan-left backfill proceeds normally
+    ready = true;
+    await new Promise((resolve, reject) => {
+      datafeed.getBars(
+        { name: 'bsc:0xb6472745825f13306cbffe56bd1552626f027777' },
+        '1',
+        { from: 1795700000, to: 1795800000, countBack: 300, firstDataRequest: false },
+        resolve,
+        reject,
+      );
+    });
+    expect(klineSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('deduplicates concurrent identical marketApi.kline requests in flight', async () => {
+    let resolveHttp!: (value: unknown) => void;
+    const httpSpy = jest.spyOn(http, 'get').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveHttp = resolve;
+        }) as ReturnType<typeof http.get>,
+    );
+
+    const p1 = marketApi.kline('bsc', '0xb6472745825f13306cbffe56bd1552626f027777', '1m');
+    const p2 = marketApi.kline('bsc', '0xb6472745825f13306cbffe56bd1552626f027777', '1m');
+    expect(httpSpy).toHaveBeenCalledTimes(1);
+
+    resolveHttp({
+      source: 'GMGN',
+      chain: 'bsc',
+      address: '0xb6472745825f13306cbffe56bd1552626f027777',
+      resolution: '1m',
+      fetchedAt: '2026-12-02T08:00:00Z',
+      candles: [],
+    });
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1).toBe(r2);
   });
 });

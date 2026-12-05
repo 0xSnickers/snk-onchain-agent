@@ -20,6 +20,7 @@ const ROUTES_WITH_HEADER = [
   '/send',
   '/receive',
   '/activity',
+  '/scanner',
   '/radar',
   '/settings',
   '/connect',
@@ -179,7 +180,7 @@ describe('Top-bar single-chain dropdown across VaultHeader pages', () => {
     });
 
     const screen = await renderWithProviders(
-      <VaultShell activeTab="activity">
+      <VaultShell activeTab="wallet">
         <ActivityLogView />
       </VaultShell>,
     );

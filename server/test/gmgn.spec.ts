@@ -100,3 +100,27 @@ it("coalesces concurrent reads and partitions kline cache by chain and case-sens
   await s.kline("solana", "abc", "1m");
   expect(gmgn.kline).toHaveBeenCalledTimes(2);
 });
+it("prioritizes interactive kline requests ahead of queued normal trending calls", async () => {
+  const order: string[] = [];
+  let releaseFirst!: () => void;
+  cli.mockImplementation((_path, args: string[], _opts, cb) => {
+    const label = args.slice(0, 2).join(":") + ":" + (args[args.indexOf("--chain") + 1] ?? "");
+    order.push(label);
+    if (order.length === 1) {
+      releaseFirst = () => cb(null, JSON.stringify({ code: 0, data: { rank: [] } }), "");
+      return;
+    }
+    const payload = args[1] === "kline"
+      ? { list: [{ time: 1700000000, open: "1", high: "2", low: "0.5", close: "1.5", volume: "10" }] }
+      : { code: 0, data: { rank: [] } };
+    cb(null, JSON.stringify(payload), "");
+  });
+  const p = new GmgnProvider();
+  const p1 = p.trending("bsc");
+  const p2 = p.trending("solana");
+  const p3 = p.kline("bsc", address, "1m");
+  await new Promise((r) => setTimeout(r, 10));
+  releaseFirst();
+  await Promise.all([p1, p2, p3]);
+  expect(order).toEqual(["market:trending:bsc", "market:kline:bsc", "market:trending:sol"]);
+});

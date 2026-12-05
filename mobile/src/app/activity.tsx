@@ -3,7 +3,7 @@ import { ActivityLogView } from '@/features/activity';
 
 export default function ActivityPage() {
   return (
-    <VaultShell activeTab="activity">
+    <VaultShell activeTab="wallet">
       <ActivityLogView />
     </VaultShell>
   );

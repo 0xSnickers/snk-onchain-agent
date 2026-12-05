@@ -14,6 +14,16 @@ const PINNED_MODULES = new Set([
 ]);
 
 const config = getDefaultConfig(projectRoot);
+const existingBlockList = Array.isArray(config.resolver?.blockList)
+  ? config.resolver.blockList
+  : config.resolver?.blockList
+    ? [config.resolver.blockList]
+    : [];
+const distPathPattern = path
+  .resolve(projectRoot, 'dist')
+  .split(path.sep)
+  .join('/')
+  .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 config.watchFolders = [
   ...(config.watchFolders ?? []),
@@ -23,6 +33,13 @@ config.watchFolders = [
 
 config.resolver = {
   ...config.resolver,
+  blockList: [
+    ...existingBlockList,
+    new RegExp(`^${distPathPattern}(?:/|$)`),
+    /\/node_modules\/(?:@jest|jest(?:-[^/]+)?|expect|@testing-library|test-renderer|eslint(?:-[^/]+)?|@eslint(?:\/|-)|@typescript-eslint|typescript|@types|prettier|expo-doctor)(?:\/|$)/,
+    /\/node_modules\/react-native\/(?:ReactAndroid|ReactCommon|sdks)(?:\/|$)/,
+    /\/node_modules\/(?:@[^/]+\/)?[^/]+\/lib\/typescript(?:\/|$)/,
+  ],
   nodeModulesPaths: [
     path.resolve(projectRoot, 'node_modules'),
     path.resolve(projectRoot, '../node_modules'),

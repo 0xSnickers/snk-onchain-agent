@@ -92,6 +92,13 @@ export interface MarketDatafeedOptions {
   symbolLabel: string;
   platform?: string | null;
   priceUsd?: string | null;
+  /** Optional initial interval to prefetch immediately in parallel with TradingView iframe boot. */
+  initialInterval?: TvInterval;
+  /** When set, skips automatic pre-ready backfill rounds once firstDataRequest already loaded >= N bars. */
+  skipPreReadyBackfillMinBars?: number;
+  isChartReady?: () => boolean;
+  isActive?: () => boolean;
+  getPrefetchedKline?: (res: CandleResolution) => Promise<Awaited<ReturnType<typeof marketApi.kline>>> | null;
   getMeta?: () => MarketDatafeedMeta;
   getMarkVisibility?: () => KlineMarkVisibility;
   onMarksResolved?: (lookup: Map<string, KlineMark[]>, summary: KlineMarksSummary) => void;
@@ -109,11 +116,38 @@ export function createMarketDatafeedSession(options: MarketDatafeedOptions) {
     priceUsd: options.priceUsd,
   };
   let visibility: KlineMarkVisibility = { showKol: true, showMigration: true };
+  let chartReady = false;
+  let active = true;
   let lookup = new Map<string, KlineMark[]>();
   const barsByRes = new Map<string, Map<number, DatafeedBar>>();
+  const prefetchedByRes = new Map<
+    CandleResolution,
+    Promise<Awaited<ReturnType<typeof marketApi.kline>>>
+  >();
+
+  const startPrefetch = (interval: TvInterval) => {
+    if (process.env.NODE_ENV === 'test') return;
+    const gmgnRes = mapTvResolutionToGmgn(interval);
+    if (prefetchedByRes.has(gmgnRes)) return;
+    const req = marketApi.kline(options.chain, options.address, gmgnRes);
+    // Attach silent catch so an unconsumed prefetch never triggers unhandledrejection.
+    req.catch(() => undefined);
+    prefetchedByRes.set(gmgnRes, req);
+  };
+
+  if (options.initialInterval) {
+    startPrefetch(options.initialInterval);
+  }
 
   const datafeed = createMarketDatafeed({
     ...options,
+    isChartReady: () => options.isChartReady?.() ?? chartReady,
+    isActive: () => options.isActive?.() ?? active,
+    getPrefetchedKline: (res) => {
+      const existing = prefetchedByRes.get(res) ?? null;
+      if (existing) prefetchedByRes.delete(res);
+      return existing;
+    },
     getMeta: () => options.getMeta?.() ?? meta,
     getMarkVisibility: () => options.getMarkVisibility?.() ?? visibility,
     onMarksResolved: (nextLookup, summary) => {
@@ -129,6 +163,13 @@ export function createMarketDatafeedSession(options: MarketDatafeedOptions) {
 
   return {
     datafeed,
+    prefetch: startPrefetch,
+    markChartReady() {
+      chartReady = true;
+    },
+    setActive(next: boolean) {
+      active = next;
+    },
     updateMeta(next: Partial<MarketDatafeedMeta>) {
       meta = { ...meta, ...next };
     },
@@ -154,6 +195,10 @@ export function createMarketDatafeed(options: MarketDatafeedOptions) {
     symbolLabel,
     platform,
     priceUsd,
+    skipPreReadyBackfillMinBars,
+    isChartReady,
+    isActive,
+    getPrefetchedKline,
     getMeta,
     getMarkVisibility,
     onMarksResolved,
@@ -228,7 +273,8 @@ export function createMarketDatafeed(options: MarketDatafeedOptions) {
               to: safeTo,
               ...(lockedSource ? { source: lockedSource } : {}),
             };
-        const response = await marketApi.kline(chain, address, gmgnRes, range);
+        const prefetched = firstDataRequest ? getPrefetchedKline?.(gmgnRes) : null;
+        const response = await (prefetched ?? marketApi.kline(chain, address, gmgnRes, range));
         if (firstDataRequest && response.source) {
           activeSourceByRes.set(gmgnRes, response.source);
           onSourceResolved?.(response.source);
@@ -274,7 +320,7 @@ export function createMarketDatafeed(options: MarketDatafeedOptions) {
       let lastBarTime = 0;
 
       const poll = async () => {
-        if (disposed) return;
+        if (disposed || (isActive && !isActive())) return;
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
         try {
           const lockedSource = activeSourceByRes.get(gmgnRes);
@@ -316,6 +362,23 @@ export function createMarketDatafeed(options: MarketDatafeedOptions) {
   };
 
   const datafeed = createUdfCompatibleDatafeed(adapter);
+
+  // Short-circuit pre-ready automatic backfill cascades BEFORE createUdfCompatibleDatafeed
+  // so its internal historyState.exhausted flag is never poisoned for later pan-left loads.
+  if (skipPreReadyBackfillMinBars !== undefined && isChartReady) {
+    const baseGetBars = datafeed.getBars.bind(datafeed);
+    datafeed.getBars = async (symbolInfo, resolution, periodParams, onResult, onError) => {
+      if (!periodParams.firstDataRequest && !isChartReady()) {
+        const gmgnRes = mapTvResolutionToGmgn(resolution);
+        const loadedCount = knownBarTimesByRes.get(gmgnRes)?.length ?? 0;
+        if (loadedCount >= skipPreReadyBackfillMinBars) {
+          onResult([], { noData: true });
+          return;
+        }
+      }
+      return baseGetBars(symbolInfo, resolution, periodParams, onResult, onError);
+    };
+  }
 
   // Override getMarks directly with TradingView v28.3's exact 5-arg signature.
   (

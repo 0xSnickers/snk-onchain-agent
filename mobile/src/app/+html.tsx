@@ -14,6 +14,11 @@ export default function RootHtml({ children }: PropsWithChildren) {
           content="width=device-width, initial-scale=1, viewport-fit=cover"
         />
         <link rel="stylesheet" href={publicAssetPath('/fonts/fonts.css')} />
+        <link
+          rel="prefetch"
+          as="script"
+          href={publicAssetPath('/tradingview/charting_library/charting_library.js')}
+        />
         <ScrollViewStyleReset />
         <style
           dangerouslySetInnerHTML={{

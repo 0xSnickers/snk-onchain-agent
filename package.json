@@ -13,7 +13,8 @@
     "db:migrate": "npm --prefix server run prisma:deploy",
     "import:baw-mints": "node scripts/import-baw-free-mints.mjs",
     "delegation": "node scripts/delegation-client.mjs",
-    "import:executors": "node scripts/import-executor-registry.mjs"
+    "import:executors": "node scripts/import-executor-registry.mjs",
+    "scanner:report": "node scripts/scanner-shadow-report.mjs"
   },
   "engines": {
     "node": ">=22.12"

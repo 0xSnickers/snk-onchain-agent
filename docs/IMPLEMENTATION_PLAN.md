@@ -1,12 +1,26 @@
 # 实现方案 · 2026-10-27
 
+## 当前范围调整（2026-11-26）
+
+KOL 观察和数据接入已移除：首页卡片、导航、路由及 KOL API / 采集 / 共享日报代码均已删除。旧数据库表和迁移仅为保留历史数据，不再有业务接口读写。
+
+以下为历次交付与规划记录；KOL / X 关注名单相关规划已取消。
+
+## 当前前端（2026-11-29）
+
+`web/` Vite 工作台已删除，唯一前端为 `mobile/`（Expo / React Native / Expo Web）。本机开发入口为 `http://127.0.0.1:8081`（默认 API `http://127.0.0.1:9010/api/v1`）；预发 / 生产公开入口为 `/snk-onchain-agent/`，API 为 `/snk-onchain-agent/api/v1/`。下文历次交付记录中若仍写 Vite、`web/src` 或 `127.0.0.1:5173`，均指已删除的 Web 工作台，不再是当前入口。
+
+## 产品目标（2026-12-01）
+
+用户确认的理想需求见 [PRODUCT_REQUIREMENTS.md](./PRODUCT_REQUIREMENTS.md)：根据添加的追踪钱包，实现自定义跟单策略，形成可运转的盈利模式。真实广播默认关闭，须用户明确打开后再执行。下文「目标与当前交付」保留 2026-10-27 起的研究工作台规划与交付记录；其中已取消的 KOL / X 关注规划不再作为产品方向，跟单相关后续开发以该产品需求为准，分期推进。
+
 ## 目标与当前交付
 
 建立以你本机钱包为入口的链上研究工作台：资产观察、链上市场数据、X 关注账号的公开信息，以及可以回溯到原文/链上记录的研究信号。优先 BNB Chain，预留 Ethereum / Base / Solana 等网络。当前完成阶段 1，且已完成本机钱包扫码连接及真实地址/余额联调；后续模块边界已经明确，已实现受门禁约束的 Mint 和标准 DEX 买入代码，默认关闭真实广播。
 
 | 能力 | 当前状态 | 后续动作 |
 |---|---|---|
-| React + Nest + PostgreSQL 本地启动 | 已实现与验证 | 保持脚本和迁移可复现 |
+| mobile（Expo）+ Nest + PostgreSQL 本地启动 | 已实现与验证 | 保持脚本和迁移可复现 |
 | 本机钱包 CLI 桥接 | 已实现；扫码授权、CONNECTED、地址/余额联调通过 | 完善会话到期与刷新交互 |
 | DEX 交易对公开数据 | 已实现适配；本机外部请求失败 | 恢复外网后验收真实响应，加入快照 |
 | KOL 手动名单与备注 | 已实现、持久化验证 | 支持批量导入及标签 |
@@ -15,9 +29,9 @@
 
 ## 1. 继承参考项目的架构
 
-参考项目采用 web / server / sdk 三个独立项目。沿用 React 19 + Vite + Router + TanStack Query + Axios + i18n + Zustand + shadcn/ui，以及 NestJS + Prisma + PostgreSQL。
+参考项目采用 web / server / sdk 三个独立项目，技术栈为 React 19 + Vite + Router + TanStack Query + Axios + i18n + Zustand + shadcn/ui，以及 NestJS + Prisma + PostgreSQL。
 
-本项目的 `packages/contracts` 对应共享契约职责，而监控 SDK 的事件上报不属于本轮业务。React 页面只做组合，组件承担交互，hooks 管理 Query 缓存，API 文件只用唯一 HTTP client。Nest 控制器校验入参，service 处理规则，repository 负责持久化，provider 负责外部数据源。后续大型模块使用 `web/src/features/<domain>` 聚合内部实现，避免跨业务深层引用。
+本项目后端仍沿用 NestJS + Prisma + PostgreSQL；共享契约在 `packages/contracts`，监控 SDK 的事件上报不属于本轮业务。当前唯一前端是 `mobile/`（Expo / React Native / Expo Router + TanStack Query + Axios + i18n + Zustand），不再使用参考项目的 Vite + shadcn Web 工作台。页面只做组合，组件承担交互，hooks 管理 Query 缓存，API 文件只用唯一 HTTP client。Nest 控制器校验入参，service 处理规则，repository 负责持久化，provider 负责外部数据源。后续大型模块使用 `mobile/src/features/<domain>` 聚合内部实现，避免跨业务深层引用。
 
 初版数据库仅存 Kol；v0.2 已增加候选、运行、动作、简报、确认、通知、执行租约和钱包历史。market 的缓存不作为历史记录，钱包资产查询不落盘。后台 worker、Redis 和消息队列暂不引入；第一轮采集由单实例调度器与 PostgreSQL Job 表完成，以数据量决定是否拆分 worker。
 
@@ -121,7 +135,7 @@ KOL监控新增xapi.to读取公开资料/推文，替代此前必须先做X官�
 
 ## MINI 显示与 KOL 名称
 
-全站使用统一MINI密度：缩小导航、标题、卡片及间距，折叠次要信息，保留完整执行确认/输入与错误。市场列表单行约40px，使用web/public/solana.png与binance.png作为链图标；完整合约/流动性/成交量仍在选中图表的数据详情可查看。KOL昵称持久化，名单直接选择联动动态；桌面主内容区滚动、名单sticky，窄屏使用自然文档滚动与横向账号条，避免嵌套列表锁住滚轮。
+全站使用统一MINI密度：缩小导航、标题、卡片及间距，折叠次要信息，保留完整执行确认/输入与错误。市场列表单行约40px，使用 mobile/assets/solana.png 与 binance.png 作为链图标；完整合约/流动性/成交量仍在选中图表的数据详情可查看。KOL昵称持久化，名单直接选择联动动态；桌面主内容区滚动、名单sticky，窄屏使用自然文档滚动与横向账号条，避免嵌套列表锁住滚轮。
 
 ## 页面初始化与图片（2026-10-28）
 

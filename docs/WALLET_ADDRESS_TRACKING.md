@@ -1,7 +1,7 @@
 # 聪明钱雷达 · 钱包地址追踪
 
-- 日期：2026-11-27（Asia/Shanghai）
-- 状态：产品定稿，按阶段开发
+- 日期：2026-11-27（Asia/Shanghai）；2026-12-01 补充与产品总目标的关系
+- 状态：P0 / P1（名单与动态）仍然有效；跟单改为后续阶段，见 [PRODUCT_REQUIREMENTS.md](./PRODUCT_REQUIREMENTS.md)
 - 交互参考（只参考界面，不接对方数据）：[GMGN Follow（BSC）](https://gmgn.ai/follow?chain=bsc)
 - 范围：本机 companion 工作台 `snk-onchain-agent`，数据保存在本机 PostgreSQL
 
@@ -27,7 +27,8 @@
 
 - 登录、调用或镜像 GMGN Follow / Tracker / Copy Trade 接口
 - 导入 GMGN 关注列表，或把 GMGN 的 Smart Money / KOL / Fresh / Sniper 等标签、评分搬过来
-- 跟单、Telegram 机器人、毫秒级推送
+- Telegram 机器人、毫秒级推送
+- 在本模块的 P0 / P1（名单与动态）里实现跟单或自动下单；跟单是 2026-12-01 确认的后续产品目标，见 [PRODUCT_REQUIREMENTS.md](./PRODUCT_REQUIREMENTS.md)，须另开阶段实现
 - 虚构盈亏、胜率、余额、持仓或「聪明钱」判定
 - 在本机处理私钥或广播交易（继续遵守 `WALLET_DELEGATED`）
 - 把已拆除的 KOL 模块以任何形式接回来
@@ -89,7 +90,7 @@
 
 ### 4.3 和交易的关系
 
-动态或详情里可以对代币走现有 QuickBuy 预演，付费口令与 `WALLET_DELEGATED` 规则不变。**追踪名单本身不触发下单、跟单或预演。**
+动态或详情里可以对代币走现有 QuickBuy 预演，付费口令与 `WALLET_DELEGATED` 规则不变。**追踪名单本身不触发下单、跟单或预演。** 2026-12-01 确认的自定义跟单策略是后续阶段，不改变本模块这一边界，详见 [PRODUCT_REQUIREMENTS.md](./PRODUCT_REQUIREMENTS.md)。
 
 ## 5. 数据模型
 
@@ -175,7 +176,8 @@ WatchedWalletEvent
 
 **P2 — 另开需求**
 
-- 分组、本地通知、在能计算时的统计；不做跟单
+- 分组、本地通知、在能计算时的统计
+- 自定义跟单策略及受控执行不在本文展开，见 [PRODUCT_REQUIREMENTS.md](./PRODUCT_REQUIREMENTS.md)
 
 ## 10. 分工与发布
 
