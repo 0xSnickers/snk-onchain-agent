@@ -27,6 +27,7 @@ interface BoostItem {
   tokenAddress?: string;
 }
 const BOOSTS_CACHE_TTL_MS = 45_000;
+const TOKENS_SCAN_CACHE_TTL_MS = 25_000;
 const RETRY_DELAY_MS = process.env.NODE_ENV === "test" ? 0 : 500;
 
 const waitMs = (ms: number) =>
@@ -41,6 +42,7 @@ const waitMs = (ms: number) =>
 export class DexscreenerProvider {
   constructor(private readonly network: NetworkService) {}
   private cache = new Map<string, { expires: number; data: unknown }>();
+  private tokensInflight = new Map<string, Promise<unknown>>();
   private boostsInflight: Promise<BoostItem[]> | null = null;
 
   private async fetchJsonWithRetry<T>(url: string): Promise<T> {
@@ -295,6 +297,43 @@ export class DexscreenerProvider {
         items: [],
       };
     }
+    const cacheKey = `tokens:${chain}:${unique
+      .map((a) => (chain === "bsc" ? a.toLowerCase() : a))
+      .sort()
+      .join(",")}`;
+    type TokensScanResult = {
+      source: "DEXSCREENER_FOLLOWUP";
+      chain: string;
+      fetchedAt: string;
+      items: Array<{
+        chain: string;
+        address: string;
+        symbol: string;
+        name: string;
+        imageUrl: string | null;
+        priceUsd: number | null;
+        change1hPercent: number | null;
+        volume1hUsd: number | null;
+        volume24hUsd: number | null;
+        liquidityUsd: number | null;
+        marketCapUsd: number | null;
+        buys1h: number | null;
+        sells1h: number | null;
+        platform: string | null;
+        rankPosition: null;
+        tokenCreatedAt: Date | null;
+        url: string;
+      }>;
+    };
+    const cached = this.cache.get(cacheKey);
+    if (cached && cached.expires > Date.now()) {
+      return cached.data as TokensScanResult;
+    }
+    const inflight = this.tokensInflight.get(cacheKey);
+    if (inflight) {
+      return inflight as Promise<TokensScanResult>;
+    }
+    const task = (async (): Promise<TokensScanResult> => {
     try {
       const joinedAddresses = unique.map((a) => encodeURIComponent(a)).join(",");
       const pairs = await this.fetchJsonWithRetry<Pair[]>(
@@ -359,12 +398,18 @@ export class DexscreenerProvider {
           };
         })
         .filter((x): x is NonNullable<typeof x> => x !== null);
-      return {
-        source: "DEXSCREENER_FOLLOWUP" as const,
+      const result: TokensScanResult = {
+        source: "DEXSCREENER_FOLLOWUP",
         chain,
         fetchedAt: new Date().toISOString(),
         items,
       };
+      if (this.cache.size >= 100) this.cache.clear();
+      this.cache.set(cacheKey, {
+        expires: Date.now() + TOKENS_SCAN_CACHE_TTL_MS,
+        data: result,
+      });
+      return result;
     } catch (error) {
       if (error instanceof AppError) throw error;
       throw new AppError(
@@ -372,5 +417,12 @@ export class DexscreenerProvider {
         "DEX Screener follow-up request failed or timed out",
       );
     }
+    })().finally(() => {
+      if (this.tokensInflight.get(cacheKey) === task) {
+        this.tokensInflight.delete(cacheKey);
+      }
+    });
+    this.tokensInflight.set(cacheKey, task);
+    return task;
   }
 }

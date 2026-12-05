@@ -51,6 +51,14 @@ export class PaperService implements OnModuleInit {
     PaperChain,
     Promise<PaperEvaluateResponse>
   >();
+  private readonly lastEvalByChain = new Map<
+    PaperChain,
+    { atMs: number; result: PaperEvaluateResponse }
+  >();
+  private readonly evalCooldownMs = Math.max(
+    0,
+    Number(process.env.PAPER_EVAL_COOLDOWN_MS ?? 10_000),
+  );
 
   constructor(
     private readonly repo: PaperRepository,
@@ -345,7 +353,25 @@ export class PaperService implements OnModuleInit {
     const existing = this.evalInflight.get(chain);
     if (existing) return existing;
 
-    const task = this.executeEvaluateChain(chain, now).finally(() => {
+    if (this.evalCooldownMs > 0) {
+      const recent = this.lastEvalByChain.get(chain);
+      if (recent && now.getTime() - recent.atMs < this.evalCooldownMs) {
+        return Promise.resolve({
+          ...recent.result,
+          openedCount: 0,
+          closedCount: 0,
+          partialExitCount: 0,
+          skippedReason: "EVAL_COOLDOWN",
+        });
+      }
+    }
+
+    const task = this.executeEvaluateChain(chain, now)
+      .then((res) => {
+        this.lastEvalByChain.set(chain, { atMs: now.getTime(), result: res });
+        return res;
+      })
+      .finally(() => {
       if (this.evalInflight.get(chain) === task) {
         this.evalInflight.delete(chain);
       }

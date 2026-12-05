@@ -34,6 +34,14 @@ export class ScannerService implements OnModuleInit, OnModuleDestroy {
     ScannerChain,
     Promise<ScannerScanTriggerResponse>
   >();
+  private lastManualResultByChain = new Map<
+    ScannerChain,
+    { atMs: number; result: ScannerScanTriggerResponse }
+  >();
+  private readonly manualCooldownMs = Math.max(
+    0,
+    Number(process.env.SCANNER_MANUAL_COOLDOWN_MS ?? 30_000),
+  );
   private timer: NodeJS.Timeout | null = null;
   private readonly autoScanEnabled =
     process.env.NODE_ENV !== "test" &&
@@ -118,13 +126,19 @@ export class ScannerService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async runScheduledSweep() {
-    for (const chain of ["bsc", "solana"] as const) {
+    const chains: readonly ScannerChain[] = ["bsc", "solana"];
+    for (let i = 0; i < chains.length; i++) {
+      const chain = chains[i]!;
       try {
         await this.triggerScan(chain, "SCHEDULED");
       } catch (err) {
         this.logger.warn(
           `Scheduled scanner sweep failed for ${chain}: ${err instanceof Error ? err.message : "unknown"}`,
         );
+      }
+      // Stagger cross-chain sweeps by 5s to avoid hitting GMGN free-tier burst limits
+      if (i < chains.length - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5_000));
       }
     }
     await this.maybePruneExpiredRecords();
@@ -137,7 +151,24 @@ export class ScannerService implements OnModuleInit, OnModuleDestroy {
     const existing = this.inflightByChain.get(chain);
     if (existing) return existing;
 
-    const task = this.executeScan(chain, trigger).finally(() => {
+    if (trigger === "MANUAL" && this.manualCooldownMs > 0) {
+      const recent = this.lastManualResultByChain.get(chain);
+      if (recent && Date.now() - recent.atMs < this.manualCooldownMs) {
+        return recent.result;
+      }
+    }
+
+    const task = this.executeScan(chain, trigger)
+      .then((res) => {
+        if (trigger === "MANUAL") {
+          this.lastManualResultByChain.set(chain, {
+            atMs: Date.now(),
+            result: res,
+          });
+        }
+        return res;
+      })
+      .finally(() => {
       if (this.inflightByChain.get(chain) === task) {
         this.inflightByChain.delete(chain);
       }

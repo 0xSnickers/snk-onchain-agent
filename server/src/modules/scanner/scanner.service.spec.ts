@@ -236,4 +236,21 @@ describe("ScannerService retention pruning and board telemetry", () => {
       "FEED_PAIR_MISSING",
     );
   });
+
+  it("enforces 30s cooldown on repeated manual scans to protect upstream rate limits", async () => {
+    const { feed, repo } = makeDeps();
+    (feed.collect as jest.Mock).mockResolvedValue({
+      samples: [],
+      sources: [{ source: "GMGN_TRENDING", ok: true, count: 0, errorCode: null, message: null }],
+    });
+    (repo.getRecentSmartWalletFlows as jest.Mock).mockResolvedValue(new Map());
+    (repo.recordScanRun as jest.Mock).mockResolvedValue({ id: "run-cd" });
+
+    const service = new ScannerService(feed, repo);
+    const first = await service.triggerScan("bsc", "MANUAL");
+    const second = await service.triggerScan("bsc", "MANUAL");
+
+    expect(feed.collect).toHaveBeenCalledTimes(1);
+    expect(second.runId).toBe(first.runId);
+  });
 });
