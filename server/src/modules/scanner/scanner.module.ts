@@ -19,6 +19,6 @@ import { ScannerService } from "./scanner.service";
     ScannerReportService,
     ScannerService,
   ],
-  exports: [ScannerService],
+  exports: [ScannerService, ScannerRepository],
 })
 export class ScannerModule {}

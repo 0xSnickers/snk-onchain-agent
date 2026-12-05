@@ -54,6 +54,7 @@ export class ScannerService implements OnModuleInit, OnModuleDestroy {
     ),
   );
   private lastPruneAtMs = 0;
+  private readonly scanCompletedListeners: Array<(chain: ScannerChain) => void> = [];
 
   constructor(
     private readonly feed: ScannerFeedProvider,
@@ -67,6 +68,10 @@ export class ScannerService implements OnModuleInit, OnModuleDestroy {
       void this.runScheduledSweep();
     }, this.scanIntervalSec * 1000);
     this.timer.unref?.();
+  }
+
+  onScanCompleted(listener: (chain: ScannerChain) => void) {
+    this.scanCompletedListeners.push(listener);
   }
 
   onModuleDestroy() {
@@ -268,6 +273,13 @@ export class ScannerService implements OnModuleInit, OnModuleDestroy {
       finishedAt,
     });
 
+    for (const listener of this.scanCompletedListeners) {
+      try {
+        listener(chain);
+      } catch {
+        // Isolate downstream listener errors
+      }
+    }
     const board = await this.getBoard(chain);
     return {
       runId: run.id,

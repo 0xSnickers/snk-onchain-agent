@@ -1,4 +1,5 @@
 import { WatchModule } from "./modules/watch/watch.module";
+import { PaperModule } from "./modules/paper/paper.module";
 import { ScannerModule } from "./modules/scanner/scanner.module";
 import { ActivityModule } from "./modules/wallet-activity/activity.module";
 import { AgentModule } from "./modules/agent-runs/agent.module";
@@ -23,6 +24,7 @@ class HealthController {
   imports: [
     WatchModule,
     ScannerModule,
+    PaperModule,
     WalletModule,
     MarketModule,
     AgentModule,

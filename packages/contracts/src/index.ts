@@ -21,3 +21,4 @@ export * from './delegation';
 export type * from "./watch";
 export type * from "./market-swap";
 export type * from "./scanner";
+export * from './paper';

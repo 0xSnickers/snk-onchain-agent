@@ -55,5 +55,6 @@ import { WatchStreamBus } from "./watch-stream.bus";
     WatchDayService,
     WatchRealtimeService,
   ],
+  exports: [WatchRadarService],
 })
 export class WatchModule {}

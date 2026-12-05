@@ -512,3 +512,92 @@ model ScannerAlert {
   @@index([chain, createdAt])
   @@index([signalId, kind, createdAt])
 }
+
+model PaperPortfolio {
+  id String @id @default(uuid()) @db.Uuid
+  chain String @unique
+  enabled Boolean @default(false)
+  strategyMode String @default("FUSION")
+  initialBalanceUsd Float @default(1000)
+  cashUsd Float @default(1000)
+  configJson Json @default("{}")
+  resetAt DateTime @default(now()) @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  positions PaperPosition[]
+  trades PaperTrade[]
+  equitySnapshots PaperEquitySnapshot[]
+}
+
+model PaperPosition {
+  id String @id @default(uuid()) @db.Uuid
+  portfolioId String @db.Uuid
+  portfolio PaperPortfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  chain String
+  tokenAddress String
+  tokenAddressNormalized String
+  symbol String @default("")
+  name String @default("")
+  imageUrl String?
+  status String @default("OPEN")
+  entrySource String @default("FUSION")
+  signalId String?
+  entryPriceUsd Float
+  currentPriceUsd Float
+  peakPriceUsd Float
+  initialQuantity Float
+  remainingQuantity Float
+  costUsd Float
+  remainingCostUsd Float
+  realizedPnlUsd Float @default(0)
+  partialExitTaken Boolean @default(false)
+  exitReason String?
+  openedAt DateTime @default(now()) @db.Timestamptz(3)
+  closedAt DateTime? @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  trades PaperTrade[]
+  @@index([portfolioId, status, openedAt])
+  @@index([portfolioId, tokenAddressNormalized, closedAt])
+}
+
+model PaperTrade {
+  id String @id @default(uuid()) @db.Uuid
+  portfolioId String @db.Uuid
+  portfolio PaperPortfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  positionId String @db.Uuid
+  position PaperPosition @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  chain String
+  tokenAddress String
+  symbol String @default("")
+  side String
+  entrySource String @default("FUSION")
+  priceUsd Float
+  quantity Float
+  grossUsd Float
+  feeUsd Float @default(0)
+  slippageUsd Float @default(0)
+  gasUsd Float @default(0)
+  netUsd Float
+  realizedPnlUsd Float?
+  reason String @default("")
+  signalId String?
+  executedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([portfolioId, executedAt])
+  @@index([positionId, executedAt])
+}
+
+model PaperEquitySnapshot {
+  id String @id @default(uuid()) @db.Uuid
+  portfolioId String @db.Uuid
+  portfolio PaperPortfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  chain String
+  totalEquityUsd Float
+  cashUsd Float
+  positionsValueUsd Float
+  unrealizedPnlUsd Float
+  realizedPnlUsd Float
+  roiPct Float
+  drawdownPct Float @default(0)
+  sampledAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([portfolioId, sampledAt])
+}
