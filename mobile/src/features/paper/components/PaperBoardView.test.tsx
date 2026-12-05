@@ -175,7 +175,7 @@ describe('PaperBoardView & Vertical Process Timeline', () => {
     const updateSpy = jest.spyOn(paperApi, 'updateConfig').mockResolvedValue(MOCK_DASHBOARD);
     await fireEvent.press(screen.getByTestId('paper-config-btn'));
     await waitFor(() => expect(screen.getByTestId('paper-config-modal')).toBeTruthy());
-    fireEvent.changeText(screen.getByTestId('paper-config-input-takeProfitPct'), '55');
+    await fireEvent.changeText(screen.getByTestId('paper-config-input-takeProfitPct'), '55');
     await fireEvent.press(screen.getByTestId('paper-config-save'));
     await waitFor(() =>
       expect(updateSpy).toHaveBeenCalledWith(expect.objectContaining({ chain: 'bsc', takeProfitPct: 55 })),
