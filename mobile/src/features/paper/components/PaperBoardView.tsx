@@ -16,6 +16,7 @@ import {
   usePaperResetMutation,
   usePaperUpdateConfigMutation,
 } from '../hooks/usePaperData';
+import { PaperConfigModal } from './PaperConfigModal';
 import { PaperPositionTimelineModal } from './PaperPositionTimelineModal';
 
 type PaperTab = 'positions' | 'trades' | 'analytics';
@@ -45,6 +46,8 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
   const showToast = useWalletUiStore((state) => state.showToast);
 
   const [tab, setTab] = useState<PaperTab>('positions');
+  const [posScope, setPosScope] = useState<'open' | 'closed'>('open');
+  const [configOpen, setConfigOpen] = useState(false);
   const [days, setDays] = useState<number>(7);
   const [timelinePosId, setTimelinePosId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -294,14 +297,24 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
               })}
             </View>
 
-            <Pressable
-              testID="paper-reset-btn"
-              accessibilityRole="button"
-              onPress={() => void handleReset()}
-              hitSlop={6}
-            >
-              <Text style={[styles.resetText, { color: confirmReset ? colors.destructive : colors.mutedForeground }]}>{confirmReset ? '确认重置？' : '重置'}</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Pressable
+                testID="paper-config-btn"
+                accessibilityRole="button"
+                onPress={() => setConfigOpen(true)}
+                hitSlop={6}
+              >
+                <Text style={[styles.resetText, { color: colors.primary }]}>参数</Text>
+              </Pressable>
+              <Pressable
+                testID="paper-reset-btn"
+                accessibilityRole="button"
+                onPress={() => void handleReset()}
+                hitSlop={6}
+              >
+                <Text style={[styles.resetText, { color: confirmReset ? colors.destructive : colors.mutedForeground }]}>{confirmReset ? '确认重置？' : '重置'}</Text>
+              </Pressable>
+            </View>
           </View>
 
           {/* Tabs */}
@@ -349,20 +362,55 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
 
           {/* Tab Content */}
           {tab === 'positions' ? (
-            data.openPositions.length === 0 ? (
-              <View
-                style={[
-                  styles.emptyBox,
-                  { backgroundColor: colors.surfaceLow, borderColor: colors.hairline, borderRadius: radius.lg },
-                ]}
-              >
-                <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-                  暂无纸面持仓。开启上方「自动运行」或点击「立即评估」开始模拟交易。
-                </Text>
+            <View style={styles.list}>
+              <View style={styles.modePills}>
+                {(
+                  [
+                    { key: 'open', label: `进行中 (${data.openPositions.length})` },
+                    { key: 'closed', label: `已平仓 (${(data.closedPositions ?? []).length})` },
+                  ] as const
+                ).map((sc) => (
+                  <Pressable
+                    key={sc.key}
+                    testID={`paper-pos-scope-${sc.key}`}
+                    accessibilityRole="button"
+                    onPress={() => setPosScope(sc.key)}
+                    style={[
+                      styles.modePill,
+                      {
+                        backgroundColor: posScope === sc.key ? colors.surfaceHigh : colors.surfaceLow,
+                        borderColor: posScope === sc.key ? colors.hairlinePrimary : colors.hairline,
+                        borderRadius: radius.pill,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.modePillText,
+                        { color: posScope === sc.key ? colors.primary : colors.mutedForeground },
+                      ]}
+                    >
+                      {sc.label}
+                    </Text>
+                  </Pressable>
+                ))}
               </View>
-            ) : (
-              <View style={styles.list}>
-                {data.openPositions.map((pos) => {
+
+              {(posScope === 'open' ? data.openPositions : (data.closedPositions ?? [])).length === 0 ? (
+                <View
+                  style={[
+                    styles.emptyBox,
+                    { backgroundColor: colors.surfaceLow, borderColor: colors.hairline, borderRadius: radius.lg },
+                  ]}
+                >
+                  <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                    {posScope === 'open'
+                      ? '暂无进行中的纸面持仓。开启上方「自动运行」或点击「立即评估」开始模拟交易。'
+                      : '暂无已平仓历史持仓。'}
+                  </Text>
+                </View>
+              ) : (
+                (posScope === 'open' ? data.openPositions : (data.closedPositions ?? [])).map((pos) => {
                   const pnlColor = pos.totalPnlUsd >= 0 ? colors.emerald : colors.destructive;
                   return (
                     <View
@@ -413,23 +461,36 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
                         >
                           <Text style={[styles.posBtnText, { color: colors.primary }]}>过程状态</Text>
                         </Pressable>
-                        <Pressable
-                          testID={`paper-pos-close-${pos.id}`}
-                          accessibilityRole="button"
-                          onPress={() => void handleClosePos(pos.id)}
-                          style={[
-                            styles.posBtn,
-                            { backgroundColor: colors.surface, borderColor: colors.hairline, borderRadius: radius.md },
-                          ]}
-                        >
-                          <Text style={[styles.posBtnText, { color: colors.amber }]}>模拟平仓</Text>
-                        </Pressable>
+                        {pos.status === 'OPEN' ? (
+                          <Pressable
+                            testID={`paper-pos-close-${pos.id}`}
+                            accessibilityRole="button"
+                            onPress={() => void handleClosePos(pos.id)}
+                            style={[
+                              styles.posBtn,
+                              { backgroundColor: colors.surface, borderColor: colors.hairline, borderRadius: radius.md },
+                            ]}
+                          >
+                            <Text style={[styles.posBtnText, { color: colors.amber }]}>模拟平仓</Text>
+                          </Pressable>
+                        ) : pos.exitReason ? (
+                          <View
+                            style={[
+                              styles.posBtn,
+                              { backgroundColor: colors.surface, borderColor: colors.hairline, borderRadius: radius.md },
+                            ]}
+                          >
+                            <Text style={[styles.posBtnText, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>
+                              {pos.exitReason}
+                            </Text>
+                          </View>
+                        ) : null}
                       </View>
                     </View>
                   );
-                })}
-              </View>
-            )
+                })
+              )}
+            </View>
           ) : tab === 'trades' ? (
             data.recentTrades.length === 0 ? (
               <View
@@ -572,6 +633,19 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
         positionId={timelinePosId}
         onClose={() => setTimelinePosId(null)}
       />
+
+      {p ? (
+        <PaperConfigModal
+          open={configOpen}
+          config={p.config}
+          saving={updateConfig.isPending}
+          onClose={() => setConfigOpen(false)}
+          onSave={async (patch) => {
+            await updateConfig.mutateAsync(patch);
+            showToast('策略参数已更新');
+          }}
+        />
+      ) : null}
     </View>
   );
 }

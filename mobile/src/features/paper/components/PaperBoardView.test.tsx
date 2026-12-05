@@ -74,6 +74,35 @@ const MOCK_DASHBOARD = {
       closedAt: null,
     },
   ],
+  closedPositions: [
+    {
+      id: 'pos-closed-1',
+      chain: 'bsc' as const,
+      tokenAddress: '0x2222222222222222222222222222222222222222',
+      symbol: 'BETA',
+      name: 'Beta',
+      imageUrl: null,
+      status: 'CLOSED' as const,
+      entrySource: 'SCANNER' as const,
+      signalId: 'sig-2',
+      entryPriceUsd: 0.01,
+      currentPriceUsd: 0.014,
+      peakPriceUsd: 0.016,
+      initialQuantity: 10000,
+      remainingQuantity: 0,
+      costUsd: 100,
+      remainingCostUsd: 0,
+      currentValueUsd: 0,
+      realizedPnlUsd: 38,
+      unrealizedPnlUsd: 0,
+      totalPnlUsd: 38,
+      pnlPct: 38,
+      partialExitTaken: true,
+      exitReason: 'TRAILING_STOP',
+      openedAt: '2026-12-04T08:00:00Z',
+      closedAt: '2026-12-04T09:30:00Z',
+    },
+  ],
   recentTrades: [],
   equityCurve: [
     { totalEquityUsd: 1000, cashUsd: 1000, positionsValueUsd: 0, unrealizedPnlUsd: 0, realizedPnlUsd: 0, roiPct: 0, drawdownPct: 0, sampledAt: '2026-12-04T10:00:00Z' },
@@ -137,5 +166,19 @@ describe('PaperBoardView & Vertical Process Timeline', () => {
     expect(screen.getByText('确认重置？')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('paper-reset-btn'));
     await waitFor(() => expect(resetSpy).toHaveBeenCalledWith('bsc', 1000));
+
+    // Switch to closed positions and verify BETA renders
+    await fireEvent.press(screen.getByTestId('paper-pos-scope-closed'));
+    expect(screen.getByText('BETA')).toBeTruthy();
+
+    // Open config modal, edit takeProfitPct, and save
+    const updateSpy = jest.spyOn(paperApi, 'updateConfig').mockResolvedValue(MOCK_DASHBOARD);
+    await fireEvent.press(screen.getByTestId('paper-config-btn'));
+    await waitFor(() => expect(screen.getByTestId('paper-config-modal')).toBeTruthy());
+    fireEvent.changeText(screen.getByTestId('paper-config-input-takeProfitPct'), '55');
+    await fireEvent.press(screen.getByTestId('paper-config-save'));
+    await waitFor(() =>
+      expect(updateSpy).toHaveBeenCalledWith(expect.objectContaining({ chain: 'bsc', takeProfitPct: 55 })),
+    );
   });
 });

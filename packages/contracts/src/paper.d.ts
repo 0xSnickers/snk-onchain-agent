@@ -134,6 +134,7 @@ export interface PaperExitAttributionRow {
 export interface PaperDashboardResponse {
   portfolio: PaperPortfolioSummary;
   openPositions: PaperPositionItem[];
+  closedPositions?: PaperPositionItem[];
   recentTrades: PaperTradeItem[];
   equityCurve: PaperEquityPoint[];
 }

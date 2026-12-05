@@ -17,6 +17,9 @@ export interface PaperConfigPatch {
   takeProfitPct?: number;
   trailingStopPct?: number;
   stopLossPct?: number;
+  dailyLossLimitPct?: number;
+  minRadarWallets?: number;
+  maxHoldHours?: number;
 }
 
 export const paperApi = {

@@ -149,6 +149,7 @@ export class PaperService implements OnModuleInit {
     return {
       portfolio: summary,
       openPositions,
+      closedPositions: closedPositions.slice(0, 30),
       recentTrades,
       equityCurve,
     };
