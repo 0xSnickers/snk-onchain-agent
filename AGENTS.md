@@ -10,6 +10,7 @@
 - 新业务代码保持单文件 <=300 行；先写可验证的完整纵向流程，再扩展采集供应商。
 - 分支推进为 `dev` → `test` → `main`；官方 CD 仅在推送 `test` 时自动部署预发，`main` 自动部署未打开。
 - 检查：`npm run check`；启动后 `npm run smoke`。外部服务失败与本地失败分别记录，不以空数据掩盖错误。
+- 分支：短分支只用 `feature/` 或 `fix/` 前缀，从 `dev` 拉出；谁建分支/worktree 谁清理，PR 合并后跑 `npm run git:prune` 预览并清理（规则见 `docs/agentTeam/GITHUB.md` §5.1）。
 - 项目 CI/CD、分支晋升、开发协作与核心运行时时序图见 `docs/FLOWS.md`。
 
 ## 钱包日志与 Mint
