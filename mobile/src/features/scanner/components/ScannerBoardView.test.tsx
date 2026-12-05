@@ -184,7 +184,7 @@ describe('ScannerBoardView', () => {
     expect(screen.getByText(/耗时 2\.4s/)).toBeTruthy();
     expect(screen.getByText(/快照保留 7 天/)).toBeTruthy();
     expect(screen.getAllByText('ALPHA').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('白金命中').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('推荐').length).toBeGreaterThan(0);
     expect(screen.getByTestId('scanner-filter-state-ACTIVE')).toBeTruthy();
     expect(screen.queryByTestId('scanner-filter-state-PLATINUM')).toBeNull();
     expect(screen.queryByTestId('scanner-filter-state-SILVER')).toBeNull();

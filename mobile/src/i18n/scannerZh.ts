@@ -44,8 +44,8 @@ export const scannerZh = {
       },
     },
     states: {
-      ACTIVE_PLATINUM: '白金命中',
-      ACTIVE_SILVER: '白银命中',
+      ACTIVE_PLATINUM: '推荐',
+      ACTIVE_SILVER: '推荐',
       COOLING: '动能衰减',
       CANDIDATE: '动态候选',
       WARMING_UP: '快照预热',
@@ -120,8 +120,8 @@ export const scannerZh = {
       showAll: '展开全部 {count} 条',
       collapse: '收起提醒',
       kinds: {
-        PLATINUM_HIT: '白金命中',
-        SILVER_HIT: '白银命中',
+        PLATINUM_HIT: '推荐命中',
+        SILVER_HIT: '推荐命中',
         COOLING_WARN: '动能衰减',
         INVALIDATED_EXIT: '失效退出',
       },

@@ -90,6 +90,7 @@ export interface FollowUpSignalSeed extends ExistingSignalRecord {
   imageUrl: string | null;
   platform: string | null;
   url: string;
+  lastEvaluatedAt: Date;
 }
 
 export interface EvaluatedSignal {

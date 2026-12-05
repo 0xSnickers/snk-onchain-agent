@@ -177,6 +177,30 @@ export class ScannerService implements OnModuleInit, OnModuleDestroy {
       );
       samples.push(...followUp.samples);
       sources.push(followUp.source);
+
+      if (followUp.source.ok && this.repo.invalidateStaleSignals) {
+        const returnedNorms = new Set(
+          followUp.samples.map((item) => item.tokenAddressNormalized),
+        );
+        const staleCutoffMs = startedAt.getTime() - 4 * 3_600_000;
+        const staleMissingIds = missingFollowUps
+          .filter(
+            (seed) =>
+              (seed.state === "ACTIVE_PLATINUM" ||
+                seed.state === "ACTIVE_SILVER" ||
+                seed.state === "COOLING") &&
+              !returnedNorms.has(seed.tokenAddressNormalized) &&
+              seed.lastEvaluatedAt.getTime() <= staleCutoffMs,
+          )
+          .map((seed) => seed.id);
+        if (staleMissingIds.length > 0) {
+          await this.repo.invalidateStaleSignals(
+            staleMissingIds,
+            startedAt,
+            "FEED_PAIR_MISSING",
+          );
+        }
+      }
     }
 
     const okSources = sources.filter((s) => s.ok).length;

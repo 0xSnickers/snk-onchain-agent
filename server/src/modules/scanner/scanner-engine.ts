@@ -44,7 +44,12 @@ export function evaluateScanBatch(
   existingByToken: Map<string, ExistingSignalRecord>,
   now: Date,
 ): { marketRegime: ScannerMarketRegime; evaluated: EvaluatedSignal[] } {
-  const marketRegime = classifyMarketRegime(samples);
+  const primarySamples = samples.filter(
+    (s) => s.source !== "DEXSCREENER_FOLLOWUP",
+  );
+  const marketRegime = classifyMarketRegime(
+    primarySamples.length >= 3 ? primarySamples : samples,
+  );
 
   const drafts = samples.map((sample) => {
     const lifecycleStage = classifyLifecycleStage(sample, now);
@@ -173,7 +178,7 @@ export function evaluateScanBatch(
 
   const bucketScores = new Map<ScannerLifecycleStage, number[]>();
   for (const d of drafts) {
-    if (!d.gateResult.passed) continue;
+    if (!d.gateResult.passed || d.sample.source === "DEXSCREENER_FOLLOWUP") continue;
     const list = bucketScores.get(d.lifecycleStage) ?? [];
     list.push(d.rawScore);
     bucketScores.set(d.lifecycleStage, list);

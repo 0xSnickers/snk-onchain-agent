@@ -121,7 +121,7 @@ export function resolveSignalTransition(
       tier = "NONE";
       invalidatedAt = now;
       invalidatedPriceUsd = currentPrice;
-      postInvalidationLowUsd = currentPrice;
+      postInvalidationLowUsd = null;
       invalidationReason = "STAGE0_GATE_BREACHED";
     } else if (wasInvalidated) {
       state = "INVALIDATED";
@@ -162,7 +162,7 @@ export function resolveSignalTransition(
       tier = "NONE";
       invalidatedAt = now;
       invalidatedPriceUsd = currentPrice;
-      postInvalidationLowUsd = currentPrice;
+      postInvalidationLowUsd = null;
       invalidationReason = stopBroken
         ? "STRUCTURE_STOP_BROKEN"
         : liqDrained

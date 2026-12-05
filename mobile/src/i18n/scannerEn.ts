@@ -46,8 +46,8 @@ export const scannerEn: typeof scannerZh = {
       },
     },
     states: {
-      ACTIVE_PLATINUM: 'Platinum Hit',
-      ACTIVE_SILVER: 'Silver Hit',
+      ACTIVE_PLATINUM: 'Recommended',
+      ACTIVE_SILVER: 'Recommended',
       COOLING: 'Cooling',
       CANDIDATE: 'Candidate',
       WARMING_UP: 'Warming Up',
@@ -122,8 +122,8 @@ export const scannerEn: typeof scannerZh = {
       showAll: 'Show all {count}',
       collapse: 'Show less',
       kinds: {
-        PLATINUM_HIT: 'Platinum Hit',
-        SILVER_HIT: 'Silver Hit',
+        PLATINUM_HIT: 'Recommended',
+        SILVER_HIT: 'Recommended',
         COOLING_WARN: 'Cooling',
         INVALIDATED_EXIT: 'Invalidated',
       },

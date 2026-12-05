@@ -312,7 +312,30 @@ export class ScannerRepository {
       postInvalidationLowUsd: r.postInvalidationLowUsd,
       invalidationReason: r.invalidationReason,
       firstSeenAt: r.firstSeenAt,
+      lastEvaluatedAt: r.lastEvaluatedAt,
     }));
+  }
+
+  async invalidateStaleSignals(
+    ids: string[],
+    now: Date,
+    reason: string,
+  ): Promise<number> {
+    if (ids.length === 0) return 0;
+    const res = await this.prisma.scannerSignal.updateMany({
+      where: {
+        id: { in: ids },
+        state: { in: ["ACTIVE_PLATINUM", "ACTIVE_SILVER", "COOLING"] },
+      },
+      data: {
+        state: "INVALIDATED",
+        tier: "NONE",
+        invalidatedAt: now,
+        invalidationReason: reason,
+        lastEvaluatedAt: now,
+      },
+    });
+    return res.count;
   }
 
   async listSignals(chain: ScannerChain, limit = 80) {

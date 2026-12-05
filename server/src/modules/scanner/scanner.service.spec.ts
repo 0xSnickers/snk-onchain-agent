@@ -141,6 +141,7 @@ describe("ScannerService retention pruning and board telemetry", () => {
         postInvalidationLowUsd: null,
         invalidationReason: null,
         firstSeenAt: new Date("2026-12-02T10:30:00Z"),
+        lastEvaluatedAt: new Date("2026-12-02T11:55:00Z"),
       },
     ]);
     (repo.getRecentSnapshotsByTokens as jest.Mock).mockResolvedValue(new Map());
@@ -182,5 +183,57 @@ describe("ScannerService retention pruning and board telemetry", () => {
     expect(upserted[0].state).toBe("INVALIDATED");
     expect(upserted[0].invalidationReason).toBe("STRUCTURE_STOP_BROKEN");
     expect(upserted[0].triggeredTier).toBe("SILVER");
+  });
+
+  it("invalidates 4h+ stale live signals with FEED_PAIR_MISSING when follow-up succeeds without a pair", async () => {
+    const { feed, repo } = makeDeps();
+    const deadAddr = "0x8888888888888888888888888888888888888888";
+    (feed.collect as jest.Mock).mockResolvedValue({
+      samples: [],
+      sources: [{ source: "GMGN_TRENDING", ok: true, count: 0, errorCode: null, message: null }],
+    });
+    (feed as unknown as Record<string, jest.Mock>).collectFollowUp = jest.fn().mockResolvedValue({
+      samples: [],
+      source: { source: "DEXSCREENER_FOLLOWUP", ok: true, count: 0, errorCode: null, message: null },
+    });
+    (repo.getRecentSmartWalletFlows as jest.Mock).mockResolvedValue(new Map());
+    (repo as unknown as Record<string, jest.Mock>).listFollowUpSignals = jest.fn().mockResolvedValue([
+      {
+        id: "sig-dead",
+        chain: "bsc",
+        tokenAddress: deadAddr,
+        tokenAddressNormalized: deadAddr,
+        symbol: "DEAD",
+        name: "Dead",
+        imageUrl: null,
+        platform: "pancakeswap",
+        url: "https://gmgn.ai/bsc/token/" + deadAddr,
+        state: "ACTIVE_SILVER",
+        tier: "SILVER",
+        triggeredTier: "SILVER",
+        liquidityUsd: 40_000,
+        triggeredAt: new Date(Date.now() - 6 * 3_600_000),
+        triggerPriceUsd: 0.02,
+        peakPriceSinceTrigger: 0.021,
+        troughPriceSinceTrigger: 0.019,
+        invalidatedAt: null,
+        invalidatedPriceUsd: null,
+        postInvalidationLowUsd: null,
+        invalidationReason: null,
+        firstSeenAt: new Date(Date.now() - 7 * 3_600_000),
+        lastEvaluatedAt: new Date(Date.now() - 5 * 3_600_000),
+      },
+    ]);
+    (repo as unknown as Record<string, jest.Mock>).invalidateStaleSignals = jest.fn().mockResolvedValue(1);
+    (repo.recordScanRun as jest.Mock).mockResolvedValue({ id: "run-3" });
+
+    const service = new ScannerService(feed, repo);
+    await service.triggerScan("bsc", "MANUAL");
+
+    expect((repo as unknown as Record<string, jest.Mock>).invalidateStaleSignals).toHaveBeenCalledWith(
+      ["sig-dead"],
+      expect.any(Date),
+      "FEED_PAIR_MISSING",
+    );
   });
 });

@@ -290,7 +290,7 @@ describe("Scanner Strategy Engine (Stage 0-5)", () => {
     expect(sig.invalidationReason).toBe("STRUCTURE_STOP_BROKEN");
     expect(sig.triggeredTier).toBe("PLATINUM");
     expect(sig.troughPriceSinceTrigger).toBe(0.015);
-    expect(sig.postInvalidationLowUsd).toBe(0.015);
+    expect(sig.postInvalidationLowUsd).toBeNull();
   });
 
   it("invalidates stale live signals via 4h TIME_STOP_EXPIRED when peak gain < 10%", () => {
@@ -433,5 +433,26 @@ describe("Scanner Strategy Engine (Stage 0-5)", () => {
     expect(evaluated[0]!.lifecycleStage).toBe("MIGRATED_FRESH");
     expect(evaluated[0]!.state).toBe("CANDIDATE");
     expect(evaluated[0]!.tier).toBe("WATCH");
+  });
+
+  it("excludes DEXSCREENER_FOLLOWUP samples from marketRegime so dumped follow-ups do not force COLD", () => {
+    const primaryHot = [
+      makeSample("p1", { volume1hUsd: 80_000, change1hPercent: 18 }),
+      makeSample("p2", { volume1hUsd: 90_000, change1hPercent: 22 }),
+      makeSample("p3", { volume1hUsd: 70_000, change1hPercent: 15 }),
+    ];
+    const dumpedFollowUps = [
+      makeSample("f1", { source: "DEXSCREENER_FOLLOWUP", volume1hUsd: 2_000, change1hPercent: -45 }),
+      makeSample("f2", { source: "DEXSCREENER_FOLLOWUP", volume1hUsd: 1_500, change1hPercent: -60 }),
+      makeSample("f3", { source: "DEXSCREENER_FOLLOWUP", volume1hUsd: 1_000, change1hPercent: -50 }),
+      makeSample("f4", { source: "DEXSCREENER_FOLLOWUP", volume1hUsd: 1_200, change1hPercent: -35 }),
+    ];
+    const { marketRegime } = evaluateScanBatch(
+      [...primaryHot, ...dumpedFollowUps],
+      new Map(),
+      new Map(),
+      now,
+    );
+    expect(marketRegime).toBe("HOT");
   });
 });
