@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Modal,
   Platform,
@@ -15,6 +16,8 @@ import { ErrorPanel, LoadingPanel } from '@/components/ui/StateBanner';
 import { tabularNumStyle, webGlass, webGlow } from '@/theme/cyberStyles';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { useScannerShadowReportQuery } from '../hooks/useScannerData';
+
+const REPORT_WINDOWS = [1, 7, 14, 30] as const;
 
 const webFixedOverlay: ViewStyle | null =
   Platform.OS === 'web'
@@ -42,7 +45,8 @@ export function ScannerShadowReportModal({
 }) {
   const { t } = useTranslation();
   const { colors, fonts, radius } = useAppTheme();
-  const reportQuery = useScannerShadowReportQuery(chain, open, 7);
+  const [windowDays, setWindowDays] = useState<number>(7);
+  const reportQuery = useScannerShadowReportQuery(chain, open, windowDays);
 
   if (!open) return null;
   const data = reportQuery.data;
@@ -71,12 +75,44 @@ export function ScannerShadowReportModal({
             <View style={styles.headerLeft}>
               <MaterialSymbol name="military_tech" size={18} color={colors.primary} />
               <Text style={[styles.title, { color: colors.foreground, fontFamily: fonts.heading }]}>
-                {t('scanner.report.title', { days: data?.windowDays ?? 7 })}
+                {t('scanner.report.title', { days: data?.windowDays ?? windowDays })}
               </Text>
             </View>
             <Pressable testID="scanner-shadow-report-close" accessibilityRole="button" onPress={onClose} hitSlop={10}>
               <MaterialSymbol name="close" size={20} color={colors.mutedForeground} />
             </Pressable>
+          </View>
+
+          <View style={[styles.windowRail, { borderBottomColor: colors.hairline }]}>
+            {REPORT_WINDOWS.map((d) => {
+              const selected = windowDays === d;
+              return (
+                <Pressable
+                  key={d}
+                  testID={`scanner-report-window-${d}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => setWindowDays(d)}
+                  style={[
+                    styles.windowPill,
+                    {
+                      backgroundColor: selected ? colors.primary : colors.surfaceLow,
+                      borderColor: selected ? colors.primary : colors.hairline,
+                      borderRadius: radius.pill,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.windowPillText,
+                      { color: selected ? colors.primaryForeground : colors.mutedForeground, fontFamily: fonts.mono },
+                    ]}
+                  >
+                    {t('scanner.report.windowOption', { days: d })}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
           <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
@@ -104,6 +140,13 @@ export function ScannerShadowReportModal({
                       cold: data.health.regimeCounts.COLD,
                     })}
                   </Text>
+                  {data.avgInvalidationProtectionPct != null ? (
+                    <Text style={[styles.meta, tabularNumStyle, { color: colors.emerald, fontFamily: fonts.mono }]}>
+                      {t('scanner.report.invalidationProtection', {
+                        pct: fmtPct(data.avgInvalidationProtectionPct),
+                      })}
+                    </Text>
+                  ) : null}
                   {data.health.sourceReliability.map((src) => (
                     <Text key={src.source} style={[styles.meta, { color: src.failCount > 0 ? colors.amber : colors.emerald, fontFamily: fonts.mono }]}>
                       • {src.source}: {src.okCount}/{src.total} OK
@@ -187,6 +230,9 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1 },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
   title: { fontSize: 15, fontWeight: '700' },
+  windowRail: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1 },
+  windowPill: { paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1 },
+  windowPillText: { fontSize: 11, fontWeight: '700' },
   body: { padding: 14, gap: 10, paddingBottom: 24 },
   block: { borderWidth: 1, padding: 10, gap: 5 },
   blockTitle: { fontSize: 12, fontWeight: '700' },

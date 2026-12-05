@@ -93,7 +93,9 @@ export const scannerZh = {
       conflictsTitle: '冲突与降级项',
       invalidationTitle: '信号衰减与失效条件',
       shadowLine: '影子追踪 · 触发价 {trigger} · MFE {mfe} · MAE {mae}',
+      shadowLineWithTime: '影子追踪 · {time}触发 · {trigger} · MFE {mfe} · MAE {mae}',
       invalidatedNote: '失效原因：{reason}',
+      invalidatedProtection: '避开续跌 {pct}',
       warmingHint: '仅 {count} 次同源快照，变化率/加速度尚未完备，暂不评高档位',
     },
     sources: {
@@ -115,6 +117,8 @@ export const scannerZh = {
       title: '状态跃迁提醒',
       unreadBadge: '{count} 条未读',
       markAllRead: '全部已读',
+      showAll: '展开全部 {count} 条',
+      collapse: '收起提醒',
       kinds: {
         PLATINUM_HIT: '白金命中',
         SILVER_HIT: '白银命中',
@@ -145,6 +149,8 @@ export const scannerZh = {
       emptyCases: '尚无已触发信号的影子复盘样本',
       runsLatency: '近 {runs} 轮 · 均值 {avg}s · P95 {p95}s',
       regimes: 'Regime · 狂热 {hot} / 常态 {normal} / 冰点 {cold}',
+      windowOption: '{days}天',
+      invalidationProtection: '失效保护均值：{pct}',
     },
   },
 };

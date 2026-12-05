@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { ScannerAlertItem, ScannerAlertKind } from '@snk/contracts';
@@ -19,6 +20,7 @@ export function ScannerAlertsStrip({
 }) {
   const { t } = useTranslation();
   const { colors, fonts, radius } = useAppTheme();
+  const [showAll, setShowAll] = useState(false);
 
   if (alerts.length === 0) return null;
 
@@ -77,7 +79,7 @@ export function ScannerAlertsStrip({
       </View>
 
       <View style={styles.list}>
-        {alerts.slice(0, 4).map((alert) => {
+        {(showAll ? alerts : alerts.slice(0, 4)).map((alert) => {
           const accent = kindAccent(alert.kind);
           const unread = alert.readAt === null;
           return (
@@ -121,6 +123,21 @@ export function ScannerAlertsStrip({
           );
         })}
       </View>
+
+      {alerts.length > 4 ? (
+        <Pressable
+          testID="scanner-alerts-toggle-all"
+          accessibilityRole="button"
+          onPress={() => setShowAll((prev) => !prev)}
+          style={styles.toggleAllBtn}
+        >
+          <Text style={[styles.markAll, { color: colors.primary }]}>
+            {showAll
+              ? t('scanner.alerts.collapse')
+              : t('scanner.alerts.showAll', { count: alerts.length })}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -143,4 +160,5 @@ const styles = StyleSheet.create({
   price: { fontSize: 10.5 },
   time: { fontSize: 9.5 },
   reason: { fontSize: 10.5 },
+  toggleAllBtn: { alignItems: 'center', paddingTop: 2 },
 });

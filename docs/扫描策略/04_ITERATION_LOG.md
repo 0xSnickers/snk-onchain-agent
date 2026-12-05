@@ -77,6 +77,15 @@
   3. **风控快照全量落库**：新增迁移 `20261205010000_scanner_phase2_risk_snapshots`，在 `ScannerSnapshot` 中持久化 `renouncedFreeze`、`bundlerRatePercent`、`ratTraderPercent`、`devHoldPercent`、`sellTaxPercent` 供后续回测复现。
   4. **生命周期差异化共振与增量 VWAP 锚点**（`scanner-derivatives.ts` / `scanner-engine.ts`）：`LAUNCHPAD_PRE` 与 `MIGRATED_FRESH` 启用 Lead-Lag 约束（要求资金或筹码至少一维领先激活，防止纯价格脉冲/刷榜误入）；内盘缺榜单/买卖笔数时改用 `launchpadProgress` 进度斜率代理注意力；反追高锚点改为周期成交增量加权，避免滚动 1h 累计量重复计权。
 
+### Round 5（2026-12-05）— Phase 3 前端复盘与可观测性增强
+
+- **参与 Agent / 角色**：Gemini / Full-stack Engineering（分支 `dev-gemini-cloude`）
+- **关联议题**：`ADR-004`、前端复盘体验增强
+- **落地内容**：
+  1. **影子报告多时间窗切换**（`ScannerShadowReportModal.tsx`）：新增 `1天 / 7天 / 14天 / 30天` 快速切换栏，并展示 `avgInvalidationProtectionPct`（失效保护均值）。
+  2. **告警条可展开全部**（`ScannerAlertsStrip.tsx`）：超过 4 条状态跃迁告警时展示「展开全部 N 条 / 收起提醒」切换按钮，不再静默截断。
+  3. **信号卡片复盘增强**（`ScannerSignalCard.tsx`）：已触发信号的影子行补充相对触发时间（`formatRelativeTime`）；失效卡片同步展示「避开续跌 +X%」失效保护幅度。
+
 ---
 
 ## 新一轮研讨追加模板（供后续 Agent 复制使用）

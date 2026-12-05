@@ -276,6 +276,7 @@ describe('ScannerBoardView', () => {
       windowDays: 7,
       totalSignals: 50,
       evaluatedCount: 1,
+      avgInvalidationProtectionPct: 26.4,
       tierLift: [
         {
           bucket: 'PLATINUM',
@@ -319,6 +320,9 @@ describe('ScannerBoardView', () => {
     await waitFor(() => expect(reportSpy).toHaveBeenCalledWith('bsc', 7));
     await waitFor(() => expect(screen.getByTestId('scanner-shadow-report-modal')).toBeTruthy());
     expect(screen.getByText(/Stage 0 硬门槛拦截分布/)).toBeTruthy();
+    expect(screen.getByText(/失效保护均值：\+26\.4%/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('scanner-report-window-30'));
+    await waitFor(() => expect(reportSpy).toHaveBeenCalledWith('bsc', 30));
 
     await fireEvent.press(screen.getByTestId('scanner-shadow-report-close'));
     await fireEvent.press(

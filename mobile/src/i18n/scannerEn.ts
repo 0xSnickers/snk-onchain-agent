@@ -95,7 +95,9 @@ export const scannerEn: typeof scannerZh = {
       conflictsTitle: 'Conflicts & Degradations',
       invalidationTitle: 'Decay & Invalidation Rules',
       shadowLine: 'Shadow · Entry {trigger} · MFE {mfe} · MAE {mae}',
+      shadowLineWithTime: 'Shadow · {time} · {trigger} · MFE {mfe} · MAE {mae}',
       invalidatedNote: 'Invalidated: {reason}',
+      invalidatedProtection: 'Avoided {pct} further drop',
       warmingHint: 'Only {count} same-source snapshot(s); velocity/acceleration still warming up',
     },
     sources: {
@@ -117,6 +119,8 @@ export const scannerEn: typeof scannerZh = {
       title: 'Transition Alerts',
       unreadBadge: '{count} unread',
       markAllRead: 'Mark all read',
+      showAll: 'Show all {count}',
+      collapse: 'Show less',
       kinds: {
         PLATINUM_HIT: 'Platinum Hit',
         SILVER_HIT: 'Silver Hit',
@@ -147,6 +151,8 @@ export const scannerEn: typeof scannerZh = {
       emptyCases: 'No triggered signals evaluated yet',
       runsLatency: '{runs} runs · Avg {avg}s · P95 {p95}s',
       regimes: 'Regimes · HOT {hot} / NORMAL {normal} / COLD {cold}',
+      windowOption: '{days}d',
+      invalidationProtection: 'Avg invalidation protection: {pct}',
     },
   },
 };

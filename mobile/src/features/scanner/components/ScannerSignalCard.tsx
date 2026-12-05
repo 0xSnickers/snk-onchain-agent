@@ -13,7 +13,7 @@ import { useTokenSnapshotStore } from '@/features/market/store/tokenSnapshotStor
 import { useWalletUiStore } from '@/features/wallet/store/walletUiStore';
 import { tabularNumStyle } from '@/theme/cyberStyles';
 import { useAppTheme } from '@/theme/useAppTheme';
-import { compactUsd, shortAddress, tokenUsd } from '@/utils/format';
+import { compactUsd, formatRelativeTime, shortAddress, tokenUsd } from '@/utils/format';
 import { ScannerSignalDetailsPanel } from './ScannerSignalDetailsPanel';
 import { scannerStyles as styles } from './scannerStyles';
 
@@ -197,7 +197,8 @@ export function ScannerSignalCard({
 
       {item.shadow.triggeredAt ? (
         <Text style={[styles.subLine, tabularNumStyle, { color: colors.tertiary, fontFamily: fonts.mono }]}>
-          {t('scanner.card.shadowLine', {
+          {t('scanner.card.shadowLineWithTime', {
+            time: formatRelativeTime(item.shadow.triggeredAt),
             trigger: tokenUsd(item.shadow.triggerPriceUsd),
             mfe: fmtPct(item.shadow.mfePercent),
             mae: fmtPct(item.shadow.maePercent),
@@ -212,6 +213,9 @@ export function ScannerSignalCard({
       {item.shadow.invalidationReason ? (
         <Text style={[styles.subLine, { color: colors.destructive }]}>
           {t('scanner.card.invalidatedNote', { reason: item.shadow.invalidationReason })}
+          {item.shadow.invalidationProtectionPct != null
+            ? ` · ${t('scanner.card.invalidatedProtection', { pct: fmtPct(item.shadow.invalidationProtectionPct) })}`
+            : ''}
         </Text>
       ) : null}
 
