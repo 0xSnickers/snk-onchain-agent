@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { MarketChain, PaperStrategyMode } from '@snk/contracts';
@@ -47,6 +47,13 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
   const [tab, setTab] = useState<PaperTab>('positions');
   const [days, setDays] = useState<number>(7);
   const [timelinePosId, setTimelinePosId] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  useEffect(() => {
+    if (!confirmReset) return;
+    const timer = setTimeout(() => setConfirmReset(false), 4000);
+    return () => clearTimeout(timer);
+  }, [confirmReset]);
 
   const dashboardQuery = usePaperDashboardQuery(chain);
   const analyticsQuery = usePaperAnalyticsQuery(chain, days, tab === 'analytics');
@@ -97,6 +104,11 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
   };
 
   const handleReset = async () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
+    }
+    setConfirmReset(false);
     try {
       await resetMut.mutateAsync(p?.initialBalanceUsd ?? 1000);
       showToast('纸面账户已重置');
@@ -288,7 +300,7 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
               onPress={() => void handleReset()}
               hitSlop={6}
             >
-              <Text style={[styles.resetText, { color: colors.mutedForeground }]}>重置</Text>
+              <Text style={[styles.resetText, { color: confirmReset ? colors.destructive : colors.mutedForeground }]}>{confirmReset ? '确认重置？' : '重置'}</Text>
             </Pressable>
           </View>
 
@@ -450,7 +462,7 @@ function PaperBoardContent({ chain }: { chain: MarketChain }) {
                           [{isBuy ? '买入' : '卖出'}] {tr.symbol} · {fmtUsd(tr.grossUsd)}
                         </Text>
                         <Text style={[styles.tradeTime, { color: colors.outline, fontFamily: fonts.mono }]}>
-                          {formatRelativeTime(tr.executedAt)}
+                          {formatRelativeTime(tr.executedAt)} · 过程 ›
                         </Text>
                       </View>
                       <Text style={[styles.posMeta, tabularNumStyle, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>

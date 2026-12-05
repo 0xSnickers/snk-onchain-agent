@@ -124,6 +124,18 @@ describe("Paper Trading Strategy & Timeline", () => {
       cooldownTokenSet: new Set([addr.toLowerCase()]),
     });
     expect(cooled).toHaveLength(0);
+
+    const radarUnknownLiq = selectEntryCandidates({
+      chain: "bsc",
+      mode: "RADAR_FIRST",
+      config: DEFAULT_PAPER_CONFIG,
+      scannerSignals: [],
+      radarSignals: [makeRadarSig(addr, 3)],
+      openTokenSet: new Set(),
+      cooldownTokenSet: new Set(),
+      radarPriceLookup: new Map([[addr.toLowerCase(), { priceUsd: 0.02, liquidityUsd: null }]]),
+    });
+    expect(radarUnknownLiq).toHaveLength(0);
   });
 
   it("evaluates TP1 partial exit, trailing stop, hard stop-loss, smart-money exit, and time-stop", () => {

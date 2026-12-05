@@ -129,5 +129,13 @@ describe('PaperBoardView & Vertical Process Timeline', () => {
     await waitFor(() => expect(screen.getByTestId('paper-timeline-modal')).toBeTruthy());
     expect(screen.getByText('58%')).toBeTruthy();
     expect(screen.getByText(/TP1 进度 63%/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('paper-timeline-close'));
+    const resetSpy = jest.spyOn(paperApi, 'resetPortfolio').mockResolvedValue(MOCK_DASHBOARD);
+    await fireEvent.press(screen.getByTestId('paper-reset-btn'));
+    expect(resetSpy).not.toHaveBeenCalled();
+    expect(screen.getByText('确认重置？')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('paper-reset-btn'));
+    await waitFor(() => expect(resetSpy).toHaveBeenCalledWith('bsc', 1000));
   });
 });

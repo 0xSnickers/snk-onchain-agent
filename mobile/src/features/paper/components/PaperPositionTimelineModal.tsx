@@ -111,29 +111,27 @@ export function PaperPositionTimelineModal({
                     },
                   ]}
                 >
-                  <View
-                    style={[
-                      styles.ringBox,
-                      {
-                        borderColor:
-                          data.counts.alert > 0
-                            ? colors.destructive
-                            : data.progressPct >= 100
-                              ? colors.emerald
-                              : colors.emerald,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.ringPct,
-                        tabularNumStyle,
-                        { color: colors.emerald, fontFamily: fonts.mono },
-                      ]}
-                    >
-                      {data.progressPct}%
-                    </Text>
-                  </View>
+                  {(() => {
+                    const ringColor =
+                      data.counts.alert > 0
+                        ? colors.destructive
+                        : data.counts.active > 0
+                          ? colors.amber
+                          : colors.emerald;
+                    return (
+                      <View style={[styles.ringBox, { borderColor: ringColor }]}>
+                        <Text
+                          style={[
+                            styles.ringPct,
+                            tabularNumStyle,
+                            { color: ringColor, fontFamily: fonts.mono },
+                          ]}
+                        >
+                          {data.progressPct}%
+                        </Text>
+                      </View>
+                    );
+                  })()}
 
                   <View style={styles.summaryRight}>
                     <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>

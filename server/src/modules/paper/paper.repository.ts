@@ -247,6 +247,18 @@ export class PaperRepository {
     return res._sum.realizedPnlUsd ?? 0;
   }
 
+  async getTotalFrictionUsd(portfolioId: string): Promise<number> {
+    const res = await this.prisma.paperTrade.aggregate({
+      where: { portfolioId },
+      _sum: { feeUsd: true, slippageUsd: true, gasUsd: true },
+    });
+    return round2(
+      (res._sum.feeUsd ?? 0) +
+        (res._sum.slippageUsd ?? 0) +
+        (res._sum.gasUsd ?? 0),
+    );
+  }
+
   async updatePositionMark(
     positionId: string,
     currentPriceUsd: number,
@@ -282,7 +294,7 @@ export class PaperRepository {
     return this.prisma.$transaction(async (tx) => {
       await tx.paperPortfolio.update({
         where: { id: input.portfolioId },
-        data: { cashUsd: input.newCashUsd },
+        data: { cashUsd: { decrement: input.totalCostUsd } },
       });
       const position = await tx.paperPosition.create({
         data: {
@@ -358,14 +370,10 @@ export class PaperRepository {
     partialExitTaken: boolean;
     reason: string;
     now: Date;
-  }): Promise<void> {
-    await this.prisma.$transaction([
-      this.prisma.paperPortfolio.update({
-        where: { id: input.portfolioId },
-        data: { cashUsd: input.newCashUsd },
-      }),
-      this.prisma.paperPosition.update({
-        where: { id: input.positionId },
+  }): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.paperPosition.updateMany({
+        where: { id: input.positionId, status: "OPEN" },
         data: {
           currentPriceUsd: input.priceUsd,
           remainingQuantity: input.isCloseAll ? 0 : input.remainingQuantity,
@@ -380,8 +388,13 @@ export class PaperRepository {
               }
             : {}),
         },
-      }),
-      this.prisma.paperTrade.create({
+      });
+      if (updated.count === 0) return false;
+      await tx.paperPortfolio.update({
+        where: { id: input.portfolioId },
+        data: { cashUsd: { increment: input.netProceedsUsd } },
+      });
+      await tx.paperTrade.create({
         data: {
           portfolioId: input.portfolioId,
           positionId: input.positionId,
@@ -402,8 +415,9 @@ export class PaperRepository {
           signalId: input.signalId,
           executedAt: input.now,
         },
-      }),
-    ]);
+      });
+      return true;
+    });
   }
 
   async listEquitySnapshots(

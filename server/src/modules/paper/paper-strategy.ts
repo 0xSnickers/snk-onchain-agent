@@ -167,7 +167,7 @@ export function selectEntryCandidates(input: {
     const liquidityUsd = sig?.liquidityUsd ?? quoteFallback?.liquidityUsd ?? null;
 
     if (priceUsd === null || priceUsd <= 0) continue;
-    if (liquidityUsd !== null && liquidityUsd < 10_000) continue;
+    if (liquidityUsd === null || liquidityUsd < 10_000) continue;
 
     if (mode === "FUSION") {
       if (!isScannerSafeCandidate || !rad) continue;

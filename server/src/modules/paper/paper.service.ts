@@ -19,7 +19,6 @@ import {
   buildPaperAnalytics,
   computeMaxDrawdownPct,
   computeProfitFactor,
-  computeTotalFrictionUsd,
 } from "./paper-analytics";
 import { PaperExecutionAdapter } from "./paper-execution.adapter";
 import { buildPositionTimeline } from "./paper-timeline";
@@ -82,12 +81,14 @@ export class PaperService implements OnModuleInit {
 
   async getDashboard(chain: PaperChain): Promise<PaperDashboardResponse> {
     const portfolio = await this.repo.getOrCreatePortfolio(chain);
-    const [openRows, closedRows, tradeRows, equityRows] = await Promise.all([
-      this.repo.listOpenPositions(portfolio.id),
-      this.repo.listClosedPositions(portfolio.id, undefined, 500),
-      this.repo.listTrades(portfolio.id, undefined, 50),
-      this.repo.listEquitySnapshots(portfolio.id, undefined, 120),
-    ]);
+    const [openRows, closedRows, tradeRows, equityRows, totalFrictionUsd] =
+      await Promise.all([
+        this.repo.listOpenPositions(portfolio.id),
+        this.repo.listClosedPositions(portfolio.id, undefined, 500),
+        this.repo.listTrades(portfolio.id, undefined, 50),
+        this.repo.listEquitySnapshots(portfolio.id, undefined, 120),
+        this.repo.getTotalFrictionUsd(portfolio.id),
+      ]);
 
     const openPositions = openRows.map(mapPositionRow);
     const closedPositions = closedRows.map(mapPositionRow);
@@ -139,7 +140,7 @@ export class PaperService implements OnModuleInit {
       closedPositionCount: closedPositions.length,
       winRatePct,
       profitFactor: computeProfitFactor(closedPnls),
-      totalFrictionUsd: computeTotalFrictionUsd(recentTrades),
+      totalFrictionUsd,
       config: this.repo.getNormalizedConfig(portfolio),
       resetAt: portfolio.resetAt.toISOString(),
       updatedAt: portfolio.updatedAt.toISOString(),
@@ -332,6 +333,7 @@ export class PaperService implements OnModuleInit {
       now,
     });
 
+    await this.maybeRecordEquitySnapshot(portfolio.id, chain, now, true);
     return this.getDashboard(chain);
   }
 
@@ -648,8 +650,39 @@ export class PaperService implements OnModuleInit {
       }
     }
 
-    // 3. Record equity curve snapshot
+    // 3. Record equity curve snapshot (immediate on trades, 3m throttled otherwise)
+    const tradeOccurred =
+      openedCount > 0 || closedCount > 0 || partialExitCount > 0;
+    await this.maybeRecordEquitySnapshot(portfolio.id, chain, now, tradeOccurred);
+
+    const refreshed = await this.getDashboard(chain);
+    return {
+      chain,
+      evaluatedAt: now.toISOString(),
+      openedCount,
+      closedCount,
+      partialExitCount,
+      skippedReason,
+      dashboard: refreshed,
+    };
+  }
+
+  private async maybeRecordEquitySnapshot(
+    portfolioId: string,
+    chain: PaperChain,
+    now: Date,
+    force: boolean,
+  ): Promise<void> {
+    const SNAPSHOT_THROTTLE_MS = 3 * 60_000;
     const dashboard = await this.getDashboard(chain);
+    const lastPt = dashboard.equityCurve[dashboard.equityCurve.length - 1];
+    if (
+      !force &&
+      lastPt &&
+      now.getTime() - Date.parse(lastPt.sampledAt) < SNAPSHOT_THROTTLE_MS
+    ) {
+      return;
+    }
     const prevPeak = Math.max(
       dashboard.portfolio.initialBalanceUsd,
       ...dashboard.equityCurve.map((pt) => pt.totalEquityUsd),
@@ -662,7 +695,7 @@ export class PaperService implements OnModuleInit {
           )
         : 0;
     await this.repo.recordEquitySnapshot({
-      portfolioId: portfolio.id,
+      portfolioId,
       chain,
       totalEquityUsd: dashboard.portfolio.totalEquityUsd,
       cashUsd: dashboard.portfolio.cashUsd,
@@ -673,16 +706,5 @@ export class PaperService implements OnModuleInit {
       drawdownPct: currentDd,
       sampledAt: now,
     });
-
-    const refreshed = await this.getDashboard(chain);
-    return {
-      chain,
-      evaluatedAt: now.toISOString(),
-      openedCount,
-      closedCount,
-      partialExitCount,
-      skippedReason,
-      dashboard: refreshed,
-    };
   }
 }
