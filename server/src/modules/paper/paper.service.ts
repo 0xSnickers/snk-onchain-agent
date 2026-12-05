@@ -55,10 +55,12 @@ export class PaperService implements OnModuleInit {
     PaperChain,
     { atMs: number; result: PaperEvaluateResponse }
   >();
-  private readonly evalCooldownMs = Math.max(
-    0,
-    Number(process.env.PAPER_EVAL_COOLDOWN_MS ?? 10_000),
-  );
+  private readonly evalCooldownMs = (() => {
+    const raw = process.env.PAPER_EVAL_COOLDOWN_MS;
+    if (raw === undefined || raw.trim() === "") return 10_000;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? Math.max(0, parsed) : 10_000;
+  })();
 
   constructor(
     private readonly repo: PaperRepository,
@@ -239,6 +241,7 @@ export class PaperService implements OnModuleInit {
       strategyMode: dto.strategyMode,
       config: mergedConfig,
     });
+    this.lastEvalByChain.delete(chain);
     return this.getDashboard(chain);
   }
 
@@ -247,6 +250,7 @@ export class PaperService implements OnModuleInit {
     initialBalanceUsd?: number,
   ): Promise<PaperDashboardResponse> {
     await this.repo.resetPortfolio(chain, initialBalanceUsd);
+    this.lastEvalByChain.delete(chain);
     return this.getDashboard(chain);
   }
 
@@ -342,6 +346,7 @@ export class PaperService implements OnModuleInit {
       now,
     });
 
+    this.lastEvalByChain.delete(chain);
     await this.maybeRecordEquitySnapshot(portfolio.id, chain, now, true);
     return this.getDashboard(chain);
   }

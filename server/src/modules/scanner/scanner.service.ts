@@ -38,10 +38,12 @@ export class ScannerService implements OnModuleInit, OnModuleDestroy {
     ScannerChain,
     { atMs: number; result: ScannerScanTriggerResponse }
   >();
-  private readonly manualCooldownMs = Math.max(
-    0,
-    Number(process.env.SCANNER_MANUAL_COOLDOWN_MS ?? 30_000),
-  );
+  private readonly manualCooldownMs = (() => {
+    const raw = process.env.SCANNER_MANUAL_COOLDOWN_MS;
+    if (raw === undefined || raw.trim() === "") return 30_000;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? Math.max(0, parsed) : 30_000;
+  })();
   private timer: NodeJS.Timeout | null = null;
   private readonly autoScanEnabled =
     process.env.NODE_ENV !== "test" &&
