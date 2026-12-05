@@ -72,4 +72,115 @@ describe("ScannerService retention pruning and board telemetry", () => {
     expect(board.lastScanDurationMs).toBe(3250);
     expect(board.snapshotRetentionDays).toBe(7);
   });
+
+  it("follows up on off-feed live signals so dropped tokens still evaluate and invalidate", async () => {
+    const { feed, repo } = makeDeps();
+    const offFeedAddr = "0x9999999999999999999999999999999999999999";
+    (feed.collect as jest.Mock).mockResolvedValue({
+      samples: [],
+      sources: [{ source: "GMGN_TRENDING", ok: true, count: 0, errorCode: null, message: null }],
+    });
+    (feed as unknown as Record<string, jest.Mock>).collectFollowUp = jest.fn().mockResolvedValue({
+      samples: [
+        {
+          chain: "bsc",
+          tokenAddress: offFeedAddr,
+          tokenAddressNormalized: offFeedAddr,
+          symbol: "ZOMB",
+          name: "Zombie",
+          imageUrl: null,
+          platform: "pancakeswap",
+          url: "https://dexscreener.com/bsc/pair",
+          source: "DEXSCREENER_FOLLOWUP",
+          priceUsd: 0.01,
+          liquidityUsd: 50_000,
+          marketCapUsd: 200_000,
+          volume1hUsd: 20_000,
+          volume24hUsd: 100_000,
+          change1hPercent: -35,
+          holders: null,
+          buys1h: 10,
+          sells1h: 40,
+          smartWalletBuys: 0,
+          smartWalletSells: 0,
+          smartWalletNetUsd: 0,
+          top10HolderPercent: null,
+          isHoneypot: null,
+          renounced: null,
+          poolBurnedRatio: null,
+          launchpadProgress: null,
+          rankPosition: null,
+          tokenCreatedAt: null,
+          sampledAt: new Date("2026-12-02T12:00:00Z"),
+        },
+      ],
+      source: { source: "DEXSCREENER_FOLLOWUP", ok: true, count: 1, errorCode: null, message: null },
+    });
+    (repo.getRecentSmartWalletFlows as jest.Mock).mockResolvedValue(new Map());
+    (repo as unknown as Record<string, jest.Mock>).listFollowUpSignals = jest.fn().mockResolvedValue([
+      {
+        id: "sig-zomb",
+        chain: "bsc",
+        tokenAddress: offFeedAddr,
+        tokenAddressNormalized: offFeedAddr,
+        symbol: "ZOMB",
+        name: "Zombie",
+        imageUrl: null,
+        platform: "pancakeswap",
+        url: "https://gmgn.ai/bsc/token/" + offFeedAddr,
+        state: "ACTIVE_SILVER",
+        tier: "SILVER",
+        triggeredTier: "SILVER",
+        liquidityUsd: 80_000,
+        triggeredAt: new Date("2026-12-02T11:00:00Z"),
+        triggerPriceUsd: 0.02,
+        peakPriceSinceTrigger: 0.022,
+        troughPriceSinceTrigger: 0.018,
+        invalidatedAt: null,
+        invalidatedPriceUsd: null,
+        postInvalidationLowUsd: null,
+        invalidationReason: null,
+        firstSeenAt: new Date("2026-12-02T10:30:00Z"),
+      },
+    ]);
+    (repo.getRecentSnapshotsByTokens as jest.Mock).mockResolvedValue(new Map());
+    (repo.getExistingSignalsByTokens as jest.Mock).mockResolvedValue(
+      new Map([
+        [
+          offFeedAddr,
+          {
+            id: "sig-zomb",
+            chain: "bsc",
+            tokenAddressNormalized: offFeedAddr,
+            state: "ACTIVE_SILVER",
+            tier: "SILVER",
+            triggeredTier: "SILVER",
+            liquidityUsd: 80_000,
+            triggeredAt: new Date("2026-12-02T11:00:00Z"),
+            triggerPriceUsd: 0.02,
+            peakPriceSinceTrigger: 0.022,
+            troughPriceSinceTrigger: 0.018,
+            invalidatedAt: null,
+            invalidatedPriceUsd: null,
+            postInvalidationLowUsd: null,
+            invalidationReason: null,
+            firstSeenAt: new Date("2026-12-02T10:30:00Z"),
+          },
+        ],
+      ]),
+    );
+    (repo.saveSnapshots as jest.Mock).mockResolvedValue(undefined);
+    (repo.upsertSignals as jest.Mock).mockResolvedValue(new Map([[offFeedAddr, "sig-zomb"]]));
+    (repo.recordScanRun as jest.Mock).mockResolvedValue({ id: "run-2" });
+
+    const service = new ScannerService(feed, repo);
+    const res = await service.triggerScan("bsc", "MANUAL");
+
+    expect((feed as unknown as Record<string, jest.Mock>).collectFollowUp).toHaveBeenCalledTimes(1);
+    expect(res.sources.some((s) => s.source === "DEXSCREENER_FOLLOWUP" && s.count === 1)).toBe(true);
+    const upserted = (repo.upsertSignals as jest.Mock).mock.calls[0][0];
+    expect(upserted[0].state).toBe("INVALIDATED");
+    expect(upserted[0].invalidationReason).toBe("STRUCTURE_STOP_BROKEN");
+    expect(upserted[0].triggeredTier).toBe("SILVER");
+  });
 });

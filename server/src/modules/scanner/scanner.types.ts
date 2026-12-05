@@ -69,6 +69,7 @@ export interface ExistingSignalRecord {
   tokenAddressNormalized: string;
   state: string;
   tier: string;
+  triggeredTier?: string | null;
   liquidityUsd: number | null;
   triggeredAt: Date | null;
   triggerPriceUsd: number | null;
@@ -76,8 +77,18 @@ export interface ExistingSignalRecord {
   troughPriceSinceTrigger: number | null;
   invalidatedAt: Date | null;
   invalidatedPriceUsd: number | null;
+  postInvalidationLowUsd?: number | null;
   invalidationReason: string | null;
   firstSeenAt: Date;
+}
+
+export interface FollowUpSignalSeed extends ExistingSignalRecord {
+  tokenAddress: string;
+  symbol: string;
+  name: string;
+  imageUrl: string | null;
+  platform: string | null;
+  url: string;
 }
 
 export interface EvaluatedSignal {
@@ -94,11 +105,13 @@ export interface EvaluatedSignal {
   snapshotCount: number;
   details: ScannerSignalDetails;
   triggeredAt: Date | null;
+  triggeredTier?: ScannerTier | null;
   triggerPriceUsd: number | null;
   peakPriceSinceTrigger: number | null;
   troughPriceSinceTrigger: number | null;
   invalidatedAt: Date | null;
   invalidatedPriceUsd: number | null;
+  postInvalidationLowUsd?: number | null;
   invalidationReason: string | null;
 }
 

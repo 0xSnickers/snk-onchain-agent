@@ -275,4 +275,102 @@ export class DexscreenerProvider {
       );
     }
   }
+
+  async tokensScanFeed(chain: string, addresses: string[]) {
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const addr of addresses) {
+      if (!addr) continue;
+      const norm = chain === "bsc" ? addr.toLowerCase() : addr;
+      if (seen.has(norm)) continue;
+      seen.add(norm);
+      unique.push(addr);
+      if (unique.length >= 30) break;
+    }
+    if (unique.length === 0) {
+      return {
+        source: "DEXSCREENER_FOLLOWUP" as const,
+        chain,
+        fetchedAt: new Date().toISOString(),
+        items: [],
+      };
+    }
+    try {
+      const joinedAddresses = unique.map((a) => encodeURIComponent(a)).join(",");
+      const pairs = await this.fetchJsonWithRetry<Pair[]>(
+        `https://api.dexscreener.com/tokens/v1/${encodeURIComponent(chain)}/${joinedAddresses}`,
+      );
+      const bestByToken = new Map<string, Pair>();
+      for (const pair of Array.isArray(pairs) ? pairs : []) {
+        if (pair.chainId !== chain || !pair.baseToken?.address) continue;
+        const norm =
+          chain === "bsc"
+            ? pair.baseToken.address.toLowerCase()
+            : pair.baseToken.address;
+        const current = bestByToken.get(norm);
+        if (
+          !current ||
+          (pair.liquidity?.usd ?? 0) > (current.liquidity?.usd ?? 0)
+        ) {
+          bestByToken.set(norm, pair);
+        }
+      }
+      const items = unique
+        .map((addr) => {
+          const norm = chain === "bsc" ? addr.toLowerCase() : addr;
+          const p = bestByToken.get(norm);
+          if (!p) return null;
+          const priceNum =
+            p.priceUsd !== undefined && Number.isFinite(Number(p.priceUsd))
+              ? Number(p.priceUsd)
+              : null;
+          return {
+            chain,
+            address: p.baseToken.address,
+            symbol: p.baseToken.symbol || "",
+            name: p.baseToken.name || "",
+            imageUrl: imageUrl(p.info?.imageUrl),
+            priceUsd: priceNum,
+            change1hPercent:
+              typeof p.priceChange?.h1 === "number" ? p.priceChange.h1 : null,
+            volume1hUsd:
+              typeof p.volume?.h1 === "number" ? p.volume.h1 : null,
+            volume24hUsd:
+              typeof p.volume?.h24 === "number" ? p.volume.h24 : null,
+            liquidityUsd:
+              typeof p.liquidity?.usd === "number" ? p.liquidity.usd : null,
+            marketCapUsd:
+              typeof p.marketCap === "number"
+                ? p.marketCap
+                : typeof p.fdv === "number"
+                  ? p.fdv
+                  : null,
+            buys1h:
+              typeof p.txns?.h1?.buys === "number" ? p.txns.h1.buys : null,
+            sells1h:
+              typeof p.txns?.h1?.sells === "number" ? p.txns.h1.sells : null,
+            platform: p.dexId || null,
+            rankPosition: null,
+            tokenCreatedAt:
+              typeof p.pairCreatedAt === "number" && p.pairCreatedAt > 0
+                ? new Date(p.pairCreatedAt)
+                : null,
+            url: `https://dexscreener.com/${encodeURIComponent(p.chainId)}/${encodeURIComponent(p.pairAddress)}`,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+      return {
+        source: "DEXSCREENER_FOLLOWUP" as const,
+        chain,
+        fetchedAt: new Date().toISOString(),
+        items,
+      };
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError(
+        "MARKET_UNAVAILABLE",
+        "DEX Screener follow-up request failed or timed out",
+      );
+    }
+  }
 }

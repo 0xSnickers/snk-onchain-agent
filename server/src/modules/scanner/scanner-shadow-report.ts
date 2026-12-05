@@ -1,4 +1,5 @@
 import type { ScannerScanRun } from "@prisma/client";
+import { resolveSignalEntryTier } from "./scanner-mapper";
 import type {
   ScannerChain,
   ScannerGateFunnelRow,
@@ -83,15 +84,11 @@ export function buildScannerShadowReport(
   const tierLift: ScannerTierLiftRow[] = [
     buildTierRow(
       "PLATINUM",
-      evaluated.filter(
-        (s) => s.tier === "PLATINUM" || s.state === "ACTIVE_PLATINUM",
-      ),
+      evaluated.filter((s) => resolveSignalEntryTier(s) === "PLATINUM"),
     ),
     buildTierRow(
       "SILVER",
-      evaluated.filter(
-        (s) => s.tier === "SILVER" || s.state === "ACTIVE_SILVER",
-      ),
+      evaluated.filter((s) => resolveSignalEntryTier(s) === "SILVER"),
     ),
     buildTierRow(
       "COOLING",
@@ -177,12 +174,18 @@ export function buildScannerShadowReport(
     .slice(0, 5)
     .map(toCaseItem);
 
+  const protectionPcts = evaluated
+    .filter((s) => s.state === "INVALIDATED")
+    .map((s) => s.shadow.invalidationProtectionPct ?? null)
+    .filter((v): v is number => v !== null && Number.isFinite(v));
+
   return {
     chain,
     generatedAt: now.toISOString(),
     windowDays,
     totalSignals: signals.length,
     evaluatedCount: evaluated.length,
+    avgInvalidationProtectionPct: meanOrNull(protectionPcts),
     tierLift,
     gateFunnel,
     health,

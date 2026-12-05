@@ -10,8 +10,6 @@ import { scannerStyles as styles } from './scannerStyles';
 const STATE_FILTERS: ScannerStateFilter[] = [
   'ALL',
   'ACTIVE',
-  'PLATINUM',
-  'SILVER',
   'CANDIDATE',
   'WARMING_UP',
   'COOLING',
@@ -58,8 +56,7 @@ export function ScannerBoardSummaryAndFilters({
         ]}
       >
         {[
-          { label: t('scanner.stats.platinum'), val: data.summary.platinumCount, color: colors.primary },
-          { label: t('scanner.stats.silver'), val: data.summary.silverCount, color: colors.emerald },
+          { label: t('scanner.stats.recommended'), val: data.summary.activeCount, color: colors.primary },
           { label: t('scanner.stats.cooling'), val: data.summary.coolingCount, color: colors.amber },
           { label: t('scanner.stats.blocked'), val: data.summary.blockedCount, color: colors.destructive },
         ].map((s) => (

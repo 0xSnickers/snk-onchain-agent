@@ -268,11 +268,13 @@ export function evaluateScanBatch(
         degradedReasons: d.degradedReasons,
       },
       triggeredAt: transition.triggeredAt,
+      triggeredTier: transition.triggeredTier,
       triggerPriceUsd: transition.triggerPriceUsd,
       peakPriceSinceTrigger: transition.peakPriceSinceTrigger,
       troughPriceSinceTrigger: transition.troughPriceSinceTrigger,
       invalidatedAt: transition.invalidatedAt,
       invalidatedPriceUsd: transition.invalidatedPriceUsd,
+      postInvalidationLowUsd: transition.postInvalidationLowUsd,
       invalidationReason: transition.invalidationReason,
     };
   });

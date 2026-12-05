@@ -52,8 +52,7 @@ function ScannerBoardContent({ chain }: { chain: MarketChain }) {
         showToast(
           t('scanner.toast.scanDone', {
             universe: res.universeCount,
-            platinum: res.platinumCount,
-            silver: res.silverCount,
+            active: res.activeCount,
           }),
         );
       }

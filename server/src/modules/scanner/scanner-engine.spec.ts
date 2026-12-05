@@ -257,4 +257,116 @@ describe("Scanner Strategy Engine (Stage 0-5)", () => {
     )!;
     expect(capital.status).toBe("DECELERATING");
   });
+
+  it("keeps COOLING signals tracking MFE/MAE, invalidates on stop loss, and preserves triggeredTier", () => {
+    const token = makeSample("c", { priceUsd: 0.015 });
+    const existing = new Map<string, ExistingSignalRecord>([
+      [
+        token.tokenAddressNormalized,
+        {
+          id: "sig-cool",
+          chain: "bsc",
+          tokenAddressNormalized: token.tokenAddressNormalized,
+          state: "COOLING",
+          tier: "WATCH",
+          triggeredTier: "PLATINUM",
+          liquidityUsd: 100_000,
+          triggeredAt: new Date("2026-12-02T11:30:00Z"),
+          triggerPriceUsd: 0.02,
+          peakPriceSinceTrigger: 0.025,
+          troughPriceSinceTrigger: 0.018,
+          invalidatedAt: null,
+          invalidatedPriceUsd: null,
+          postInvalidationLowUsd: null,
+          invalidationReason: null,
+          firstSeenAt: new Date("2026-12-02T11:00:00Z"),
+        },
+      ],
+    ]);
+
+    const { evaluated } = evaluateScanBatch([token], new Map(), existing, now);
+    const sig = evaluated[0]!;
+    expect(sig.state).toBe("INVALIDATED");
+    expect(sig.invalidationReason).toBe("STRUCTURE_STOP_BROKEN");
+    expect(sig.triggeredTier).toBe("PLATINUM");
+    expect(sig.troughPriceSinceTrigger).toBe(0.015);
+    expect(sig.postInvalidationLowUsd).toBe(0.015);
+  });
+
+  it("invalidates stale live signals via 4h TIME_STOP_EXPIRED when peak gain < 10%", () => {
+    const token = makeSample("t", { priceUsd: 0.0205 });
+    const existing = new Map<string, ExistingSignalRecord>([
+      [
+        token.tokenAddressNormalized,
+        {
+          id: "sig-time",
+          chain: "bsc",
+          tokenAddressNormalized: token.tokenAddressNormalized,
+          state: "ACTIVE_SILVER",
+          tier: "SILVER",
+          triggeredTier: "SILVER",
+          liquidityUsd: 100_000,
+          triggeredAt: new Date("2026-12-02T07:50:00Z"), // > 4h before 12:10
+          triggerPriceUsd: 0.02,
+          peakPriceSinceTrigger: 0.021, // +5% < +10%
+          troughPriceSinceTrigger: 0.0195,
+          invalidatedAt: null,
+          invalidatedPriceUsd: null,
+          postInvalidationLowUsd: null,
+          invalidationReason: null,
+          firstSeenAt: new Date("2026-12-02T07:30:00Z"),
+        },
+      ],
+    ]);
+
+    const { evaluated } = evaluateScanBatch([token], new Map(), existing, now);
+    const sig = evaluated[0]!;
+    expect(sig.state).toBe("INVALIDATED");
+    expect(sig.invalidationReason).toBe("TIME_STOP_EXPIRED");
+    expect(sig.triggeredTier).toBe("SILVER");
+  });
+
+  it("enforces 60m re-entry cooldown after INVALIDATED and updates postInvalidationLowUsd", () => {
+    const token = makeSample("r", {
+      priceUsd: 0.011,
+      liquidityUsd: 50_000,
+      volume1hUsd: 180_000,
+      holders: 1240,
+      buys1h: 260,
+      rankPosition: 2,
+    });
+    const existing = new Map<string, ExistingSignalRecord>([
+      [
+        token.tokenAddressNormalized,
+        {
+          id: "sig-inv",
+          chain: "bsc",
+          tokenAddressNormalized: token.tokenAddressNormalized,
+          state: "INVALIDATED",
+          tier: "NONE",
+          triggeredTier: "SILVER",
+          liquidityUsd: 50_000,
+          triggeredAt: new Date("2026-12-02T10:30:00Z"),
+          triggerPriceUsd: 0.02,
+          peakPriceSinceTrigger: 0.021,
+          troughPriceSinceTrigger: 0.015,
+          invalidatedAt: new Date("2026-12-02T11:45:00Z"), // 25m ago -> still in 60m cooldown
+          invalidatedPriceUsd: 0.015,
+          postInvalidationLowUsd: 0.014,
+          invalidationReason: "STRUCTURE_STOP_BROKEN",
+          firstSeenAt: new Date("2026-12-02T10:00:00Z"),
+        },
+      ],
+    ]);
+    const history = new Map<string, SnapshotRecord[]>([
+      [token.tokenAddressNormalized, makeHistory("GMGN_TRENDING", {}, {})],
+    ]);
+
+    const { evaluated } = evaluateScanBatch([token], history, existing, now);
+    const sig = evaluated[0]!;
+    expect(sig.state).toBe("INVALIDATED");
+    expect(sig.triggeredTier).toBe("SILVER");
+    expect(sig.triggerPriceUsd).toBe(0.02);
+    expect(sig.postInvalidationLowUsd).toBe(0.011);
+  });
 });

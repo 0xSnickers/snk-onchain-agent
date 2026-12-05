@@ -153,11 +153,31 @@ export class ScannerService implements OnModuleInit, OnModuleDestroy {
       chain,
       oneHourAgo,
     );
-    const { samples, sources } = await this.feed.collect(
-      chain,
-      smartFlows,
-      startedAt,
+    const { samples: primarySamples, sources: primarySources } =
+      await this.feed.collect(chain, smartFlows, startedAt);
+
+    const samples = [...primarySamples];
+    const sources = [...primarySources];
+
+    // Follow up on active/cooling/recently-invalidated signals that dropped off primary trending feeds
+    const twentyFourHoursAgo = new Date(startedAt.getTime() - 24 * 3_600_000);
+    const followUpCandidates = this.repo.listFollowUpSignals
+      ? await this.repo.listFollowUpSignals(chain, twentyFourHoursAgo, 30)
+      : [];
+    const seenInPrimary = new Set(samples.map((s) => s.tokenAddressNormalized));
+    const missingFollowUps = followUpCandidates.filter(
+      (seed) => !seenInPrimary.has(seed.tokenAddressNormalized),
     );
+    if (missingFollowUps.length > 0 && this.feed.collectFollowUp) {
+      const followUp = await this.feed.collectFollowUp(
+        chain,
+        missingFollowUps,
+        smartFlows,
+        startedAt,
+      );
+      samples.push(...followUp.samples);
+      sources.push(followUp.source);
+    }
 
     const okSources = sources.filter((s) => s.ok).length;
     const status: "SUCCEEDED" | "PARTIAL" | "FAILED" =

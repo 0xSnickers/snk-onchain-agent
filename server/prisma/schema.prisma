@@ -456,11 +456,13 @@ model ScannerSignal {
   snapshotCount Int @default(0)
   detailsJson Json @default("{}")
   triggeredAt DateTime? @db.Timestamptz(3)
+  triggeredTier String?
   triggerPriceUsd Float?
   peakPriceSinceTrigger Float?
   troughPriceSinceTrigger Float?
   invalidatedAt DateTime? @db.Timestamptz(3)
   invalidatedPriceUsd Float?
+  postInvalidationLowUsd Float?
   invalidationReason String?
   firstSeenAt DateTime @default(now()) @db.Timestamptz(3)
   lastEvaluatedAt DateTime @default(now()) @db.Timestamptz(3)

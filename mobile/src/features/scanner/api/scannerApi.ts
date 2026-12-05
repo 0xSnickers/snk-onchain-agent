@@ -10,8 +10,6 @@ import { http } from '@/services/http';
 export type ScannerStateFilter =
   | 'ALL'
   | 'ACTIVE'
-  | 'PLATINUM'
-  | 'SILVER'
   | 'CANDIDATE'
   | 'WARMING_UP'
   | 'COOLING'

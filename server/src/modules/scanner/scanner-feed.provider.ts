@@ -9,6 +9,7 @@ import { DexscreenerProvider } from "../market/dexscreener.provider";
 import { GmgnProvider } from "../market/gmgn.provider";
 import {
   normalizeScannerAddress,
+  type FollowUpSignalSeed,
   type RawCandidateSample,
 } from "./scanner.types";
 
@@ -242,5 +243,92 @@ export class ScannerFeedProvider {
       samples: [...byToken.values()],
       sources,
     };
+  }
+
+  async collectFollowUp(
+    chain: ScannerChain,
+    seeds: FollowUpSignalSeed[],
+    smartFlows: Map<string, SmartWalletFlow>,
+    now: Date,
+  ): Promise<{ samples: RawCandidateSample[]; source: ScannerSourceStatus }> {
+    if (seeds.length === 0) {
+      return {
+        samples: [],
+        source: {
+          source: "DEXSCREENER_FOLLOWUP",
+          ok: true,
+          count: 0,
+          errorCode: null,
+          message: null,
+        },
+      };
+    }
+    const seedByNorm = new Map(
+      seeds.map((seed) => [seed.tokenAddressNormalized, seed]),
+    );
+    try {
+      const feed = await this.dex.tokensScanFeed(
+        chain,
+        seeds.map((seed) => seed.tokenAddress),
+      );
+      const samples: RawCandidateSample[] = feed.items.map((item) => {
+        const norm = normalizeScannerAddress(chain, item.address);
+        const seed = seedByNorm.get(norm);
+        const flow = smartFlows.get(norm) ?? { buys: 0, sells: 0, netUsd: 0 };
+        return {
+          chain,
+          tokenAddress: seed?.tokenAddress ?? item.address,
+          tokenAddressNormalized: norm,
+          symbol: item.symbol || seed?.symbol || "",
+          name: item.name || seed?.name || "",
+          imageUrl: item.imageUrl ?? seed?.imageUrl ?? null,
+          platform: item.platform ?? seed?.platform ?? null,
+          url: item.url || seed?.url || "",
+          source: feed.source,
+          priceUsd: item.priceUsd,
+          liquidityUsd: item.liquidityUsd,
+          marketCapUsd: item.marketCapUsd,
+          volume1hUsd: item.volume1hUsd,
+          volume24hUsd: item.volume24hUsd,
+          change1hPercent: item.change1hPercent,
+          holders: null,
+          buys1h: item.buys1h !== null ? Math.round(item.buys1h) : null,
+          sells1h: item.sells1h !== null ? Math.round(item.sells1h) : null,
+          smartWalletBuys: flow.buys,
+          smartWalletSells: flow.sells,
+          smartWalletNetUsd: flow.netUsd,
+          top10HolderPercent: null,
+          isHoneypot: null,
+          renounced: null,
+          poolBurnedRatio: null,
+          launchpadProgress: null,
+          rankPosition: null,
+          tokenCreatedAt: item.tokenCreatedAt,
+          sampledAt: now,
+        };
+      });
+      return {
+        samples,
+        source: {
+          source: "DEXSCREENER_FOLLOWUP",
+          ok: true,
+          count: samples.length,
+          errorCode: null,
+          message: null,
+        },
+      };
+    } catch (err) {
+      const e = errorSummary(err);
+      return {
+        samples: [],
+        source: {
+          source: "DEXSCREENER_FOLLOWUP",
+          ok: false,
+          count: 0,
+          errorCode: e.code,
+          message: e.message,
+        },
+      };
+    }
   }
 }

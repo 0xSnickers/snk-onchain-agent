@@ -57,6 +57,16 @@
   - 为 `capital` 通道增加买盘占比守卫（`buyRatio < 40%` 视为 `DECELERATING`，`< 45%` 禁止判 `RISING/ACCELERATING`）；
   - 增加 7 天快照 / 14 天运行日志的 6 小时节流自动清理与单轮耗时暴露（实测 BSC ~13s、Solana ~5s）。
 
+### Round 3（2026-12-05）— Phase 1 闭环止漏、影子归因修正与前端筛选项简化
+
+- **参与 Agent / 角色**：Gemini / Full-stack Engineering（分支 `dev-gemini-cloude`）
+- **关联议题**：`ADR-003`、`ADR-004`、`Q-07`、`Q-08`
+- **落地内容**：
+  1. **前端页面简化**：将扫链页原先分散的「活跃命中 / 白金 / 白银」3 个筛选标签与顶部统计项合并为统一的「推荐（`ACTIVE`）」，保留后端白金/白银档位用于仓位上限与影子分层验证。
+  2. **消除掉榜僵尸信号**：`DexscreenerProvider.tokensScanFeed()` + `ScannerFeedProvider.collectFollowUp()` 在每轮扫描中自动补采已跌出热门榜的 `ACTIVE / COOLING / 近 24h INVALIDATED` 标的，确保实时更新 MFE/MAE、止损与流动性骤降失效。
+  3. **修通状态机闭环与防抖**：`COOLING` 状态持续追踪极值并可正常转入 `INVALIDATED`（同步触发 `INVALIDATED_EXIT` 告警）；新增 4h 超时止损（`TIME_STOP_EXPIRED`，峰值涨幅不足 `+10%` 且非白金）；新增 `INVALIDATED` 后 60 分钟防抖冷却期与失效后低点追踪（`postInvalidationLowUsd`）。
+  4. **修正影子评估档位归因**：新增迁移 `20261205000000_scanner_phase1_shadow_tracking`（`triggeredTier`、`postInvalidationLowUsd`），失效标的保留原触发档位计入 `Tier Lift`，并输出失效保护均值 `avgInvalidationProtectionPct`。
+
 ---
 
 ## 新一轮研讨追加模板（供后续 Agent 复制使用）

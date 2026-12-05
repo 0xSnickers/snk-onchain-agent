@@ -39,6 +39,7 @@ export function detectTransitionAlerts(
 
     const wasActive =
       prevState === "ACTIVE_PLATINUM" || prevState === "ACTIVE_SILVER";
+    const wasLive = wasActive || prevState === "COOLING";
 
     let kind: ScannerAlertKind | null = null;
     let reason = "";
@@ -56,7 +57,7 @@ export function detectTransitionAlerts(
     } else if (wasActive && nextState === "COOLING") {
       kind = "COOLING_WARN";
       reason = `动能放缓退出活跃区（当前 P${item.crossSectionalPercentile}），注意风控不追高`;
-    } else if (wasActive && nextState === "INVALIDATED") {
+    } else if (wasLive && nextState === "INVALIDATED") {
       kind = "INVALIDATED_EXIT";
       reason = item.invalidationReason ?? "触发硬失效条件退出";
     }

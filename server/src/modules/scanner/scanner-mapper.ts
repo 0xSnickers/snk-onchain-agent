@@ -27,6 +27,39 @@ function calcPct(target: number | null, base: number | null): number | null {
   return Math.round(((target - base) / base) * 10000) / 100;
 }
 
+function calcProtectionPct(
+  invalidatedPrice: number | null,
+  postLow: number | null,
+): number | null {
+  if (
+    invalidatedPrice === null ||
+    postLow === null ||
+    invalidatedPrice <= 0 ||
+    postLow <= 0
+  ) {
+    return null;
+  }
+  return Math.round(((invalidatedPrice - postLow) / invalidatedPrice) * 10000) / 100;
+}
+
+export function resolveSignalEntryTier(
+  item: ScannerSignalItem,
+): "PLATINUM" | "SILVER" | null {
+  if (
+    item.shadow.triggeredTier === "PLATINUM" ||
+    item.shadow.triggeredTier === "SILVER"
+  ) {
+    return item.shadow.triggeredTier;
+  }
+  if (item.tier === "PLATINUM" || item.state === "ACTIVE_PLATINUM") {
+    return "PLATINUM";
+  }
+  if (item.tier === "SILVER" || item.state === "ACTIVE_SILVER") {
+    return "SILVER";
+  }
+  return null;
+}
+
 function meanOrNull(values: number[]): number | null {
   if (values.length === 0) return null;
   const sum = values.reduce((a, b) => a + b, 0);
@@ -82,6 +115,12 @@ export function mapScannerSignalRow(r: ScannerSignal): ScannerSignalItem {
     details: parseDetails(r.detailsJson),
     shadow: {
       triggeredAt: r.triggeredAt?.toISOString() ?? null,
+      triggeredTier:
+        r.triggeredTier === "PLATINUM" || r.triggeredTier === "SILVER"
+          ? (r.triggeredTier as ScannerTier)
+          : r.tier === "PLATINUM" || r.tier === "SILVER"
+            ? (r.tier as ScannerTier)
+            : null,
       triggerPriceUsd: r.triggerPriceUsd,
       peakPriceSinceTrigger: r.peakPriceSinceTrigger,
       troughPriceSinceTrigger: r.troughPriceSinceTrigger,
@@ -89,6 +128,11 @@ export function mapScannerSignalRow(r: ScannerSignal): ScannerSignalItem {
       maePercent: calcPct(r.troughPriceSinceTrigger, r.triggerPriceUsd),
       invalidatedAt: r.invalidatedAt?.toISOString() ?? null,
       invalidatedPriceUsd: r.invalidatedPriceUsd,
+      postInvalidationLowUsd: r.postInvalidationLowUsd ?? null,
+      invalidationProtectionPct: calcProtectionPct(
+        r.invalidatedPriceUsd,
+        r.postInvalidationLowUsd ?? null,
+      ),
       invalidationReason: r.invalidationReason,
     },
     firstSeenAt: r.firstSeenAt.toISOString(),
@@ -139,12 +183,12 @@ export function computeShadowSummary(
     avgMaePercent: meanOrNull(evaluated.map((i) => i.shadow.maePercent!)),
     platinumAvgMfePercent: meanOrNull(
       evaluated
-        .filter((i) => i.tier === "PLATINUM" || i.state === "ACTIVE_PLATINUM")
+        .filter((i) => resolveSignalEntryTier(i) === "PLATINUM")
         .map((i) => i.shadow.mfePercent!),
     ),
     silverAvgMfePercent: meanOrNull(
       evaluated
-        .filter((i) => i.tier === "SILVER" || i.state === "ACTIVE_SILVER")
+        .filter((i) => resolveSignalEntryTier(i) === "SILVER")
         .map((i) => i.shadow.mfePercent!),
     ),
   };

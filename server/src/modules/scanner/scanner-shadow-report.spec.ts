@@ -123,4 +123,21 @@ describe("buildScannerShadowReport", () => {
     expect(report.topWinners[0]!.symbol).toBe("T1");
     expect(report.topDrawdowns[0]!.symbol).toBe("T3");
   });
+
+  it("attributes invalidated signals back to their original triggeredTier and computes avgInvalidationProtectionPct", () => {
+    const platInvalidated = makeSignal("10", "INVALIDATED", "NONE", 8.0, -24.0);
+    platInvalidated.shadow.triggeredTier = "PLATINUM";
+    platInvalidated.shadow.postInvalidationLowUsd = 0.0077;
+    platInvalidated.shadow.invalidationProtectionPct = 30.0;
+
+    const platActive = makeSignal("11", "ACTIVE_PLATINUM", "PLATINUM", 40.0, -4.0);
+    platActive.shadow.triggeredTier = "PLATINUM";
+
+    const report = buildScannerShadowReport("bsc", [platInvalidated, platActive], [], 7);
+    const platBucket = report.tierLift.find((r) => r.bucket === "PLATINUM")!;
+    expect(platBucket.count).toBe(2);
+    expect(platBucket.winRate15Pct).toBe(50);
+    expect(platBucket.avgMfePercent).toBe(24);
+    expect(report.avgInvalidationProtectionPct).toBe(30);
+  });
 });

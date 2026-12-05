@@ -134,5 +134,14 @@ describe("detectTransitionAlerts", () => {
     );
     expect(invalid[0]!.kind).toBe("INVALIDATED_EXIT");
     expect(invalid[0]!.reason).toBe("STRUCTURE_STOP_BROKEN");
+
+    const fromCooling = detectTransitionAlerts(
+      [makeEvaluated(addr, "INVALIDATED", "NONE", "TIME_STOP_EXPIRED")],
+      new Map([[addr.toLowerCase(), makeExisting(addr, "COOLING")]]),
+      ids,
+    );
+    expect(fromCooling).toHaveLength(1);
+    expect(fromCooling[0]!.kind).toBe("INVALIDATED_EXIT");
+    expect(fromCooling[0]!.reason).toBe("TIME_STOP_EXPIRED");
   });
 });

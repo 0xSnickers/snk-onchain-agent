@@ -16,6 +16,7 @@ export const scannerZh = {
       COLD: '冰点（禁白金）',
     },
     stats: {
+      recommended: '推荐',
       platinum: '白金档',
       silver: '白银档',
       cooling: '衰减中',
@@ -28,9 +29,7 @@ export const scannerZh = {
     filters: {
       state: {
         ALL: '全部',
-        ACTIVE: '活跃命中',
-        PLATINUM: '白金',
-        SILVER: '白银',
+        ACTIVE: '推荐',
         CANDIDATE: '候选',
         WARMING_UP: '预热中',
         COOLING: '衰减',
@@ -108,7 +107,7 @@ export const scannerZh = {
       filtered: '当前筛选条件下没有匹配的信号卡片',
     },
     toast: {
-      scanDone: '扫链完成：采样 {universe} 个，命中白金 {platinum} / 白银 {silver}',
+      scanDone: '扫链完成：采样 {universe} 个，推荐命中 {active} 个',
       scanPartial: '扫链部分完成（有上游失败）：采样 {universe} 个',
       scanFailed: '扫链失败：所有上游数据源不可用',
     },

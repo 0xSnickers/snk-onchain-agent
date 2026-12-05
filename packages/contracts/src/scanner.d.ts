@@ -53,6 +53,7 @@ export interface ScannerSignalDetails {
 
 export interface ScannerShadowMetrics {
   triggeredAt: string | null;
+  triggeredTier?: ScannerTier | null;
   triggerPriceUsd: number | null;
   peakPriceSinceTrigger: number | null;
   troughPriceSinceTrigger: number | null;
@@ -60,6 +61,8 @@ export interface ScannerShadowMetrics {
   maePercent: number | null;
   invalidatedAt: string | null;
   invalidatedPriceUsd: number | null;
+  postInvalidationLowUsd?: number | null;
+  invalidationProtectionPct?: number | null;
   invalidationReason: string | null;
 }
 
@@ -248,6 +251,7 @@ export interface ScannerShadowReportResponse {
   windowDays: number;
   totalSignals: number;
   evaluatedCount: number;
+  avgInvalidationProtectionPct?: number | null;
   tierLift: ScannerTierLiftRow[];
   gateFunnel: ScannerGateFunnelRow[];
   health: ScannerOperationalHealth;

@@ -29,7 +29,7 @@ for (const chain of chains) {
   const d = payload.data;
   console.log(`\n## 扫链影子评估报告 · ${chain.toUpperCase()}（近 ${d.windowDays} 天）`);
   console.log(`- 生成时间：${d.generatedAt}`);
-  console.log(`- 追踪标的：${d.totalSignals} · 已触发影子样本：${d.evaluatedCount} · 扫描轮次：${d.health.runCount}`);
+  console.log(`- 追踪标的：${d.totalSignals} · 已触发影子样本：${d.evaluatedCount} · 失效保护均值：${fmtPct(d.avgInvalidationProtectionPct)} · 扫描轮次：${d.health.runCount}`);
   console.log(`- 单轮耗时：均值 ${fmtMs(d.health.avgDurationMs)} / P95 ${fmtMs(d.health.p95DurationMs)} · Regime 分布：HOT=${d.health.regimeCounts.HOT} / NORMAL=${d.health.regimeCounts.NORMAL} / COLD=${d.health.regimeCounts.COLD}`);
   console.log("\n### 档位区分度（Tier Lift）");
   console.log("| 档位/状态 | 样本数 | ≥15% 胜率 | 平均 MFE | 中位 MFE | 平均 MAE |");

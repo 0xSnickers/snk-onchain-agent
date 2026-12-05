@@ -11,6 +11,7 @@ import {
   normalizeScannerAddress,
   type EvaluatedSignal,
   type ExistingSignalRecord,
+  type FollowUpSignalSeed,
   type RawCandidateSample,
   type SnapshotRecord,
 } from "./scanner.types";
@@ -42,11 +43,13 @@ function buildSignalUpsertFields(e: EvaluatedSignal, now: Date) {
     snapshotCount: e.snapshotCount,
     detailsJson: e.details as unknown as Prisma.InputJsonValue,
     triggeredAt: e.triggeredAt,
+    triggeredTier: e.triggeredTier ?? null,
     triggerPriceUsd: e.triggerPriceUsd,
     peakPriceSinceTrigger: e.peakPriceSinceTrigger,
     troughPriceSinceTrigger: e.troughPriceSinceTrigger,
     invalidatedAt: e.invalidatedAt,
     invalidatedPriceUsd: e.invalidatedPriceUsd,
+    postInvalidationLowUsd: e.postInvalidationLowUsd ?? null,
     invalidationReason: e.invalidationReason,
     lastEvaluatedAt: now,
   };
@@ -145,6 +148,7 @@ export class ScannerRepository {
         tokenAddressNormalized: r.tokenAddressNormalized,
         state: r.state,
         tier: r.tier,
+        triggeredTier: r.triggeredTier,
         liquidityUsd: r.liquidityUsd,
         triggeredAt: r.triggeredAt,
         triggerPriceUsd: r.triggerPriceUsd,
@@ -152,6 +156,7 @@ export class ScannerRepository {
         troughPriceSinceTrigger: r.troughPriceSinceTrigger,
         invalidatedAt: r.invalidatedAt,
         invalidatedPriceUsd: r.invalidatedPriceUsd,
+        postInvalidationLowUsd: r.postInvalidationLowUsd,
         invalidationReason: r.invalidationReason,
         firstSeenAt: r.firstSeenAt,
       });
@@ -257,6 +262,51 @@ export class ScannerRepository {
         finishedAt: input.finishedAt,
       },
     });
+  }
+
+  async listFollowUpSignals(
+    chain: ScannerChain,
+    invalidatedSince: Date,
+    limit = 30,
+  ): Promise<FollowUpSignalSeed[]> {
+    const rows = await this.prisma.scannerSignal.findMany({
+      where: {
+        chain,
+        OR: [
+          { state: { in: ["ACTIVE_PLATINUM", "ACTIVE_SILVER", "COOLING"] } },
+          {
+            state: "INVALIDATED",
+            invalidatedAt: { gte: invalidatedSince },
+          },
+        ],
+      },
+      orderBy: [{ lastEvaluatedAt: "asc" }],
+      take: limit,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      chain: r.chain,
+      tokenAddress: r.tokenAddress,
+      tokenAddressNormalized: r.tokenAddressNormalized,
+      symbol: r.symbol,
+      name: r.name,
+      imageUrl: r.imageUrl,
+      platform: r.platform,
+      url: r.url,
+      state: r.state,
+      tier: r.tier,
+      triggeredTier: r.triggeredTier,
+      liquidityUsd: r.liquidityUsd,
+      triggeredAt: r.triggeredAt,
+      triggerPriceUsd: r.triggerPriceUsd,
+      peakPriceSinceTrigger: r.peakPriceSinceTrigger,
+      troughPriceSinceTrigger: r.troughPriceSinceTrigger,
+      invalidatedAt: r.invalidatedAt,
+      invalidatedPriceUsd: r.invalidatedPriceUsd,
+      postInvalidationLowUsd: r.postInvalidationLowUsd,
+      invalidationReason: r.invalidationReason,
+      firstSeenAt: r.firstSeenAt,
+    }));
   }
 
   async listSignals(chain: ScannerChain, limit = 80) {

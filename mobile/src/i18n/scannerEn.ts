@@ -18,6 +18,7 @@ export const scannerEn: typeof scannerZh = {
       COLD: 'COLD (No Platinum)',
     },
     stats: {
+      recommended: 'Recommended',
       platinum: 'Platinum',
       silver: 'Silver',
       cooling: 'Cooling',
@@ -30,9 +31,7 @@ export const scannerEn: typeof scannerZh = {
     filters: {
       state: {
         ALL: 'All',
-        ACTIVE: 'Active',
-        PLATINUM: 'Platinum',
-        SILVER: 'Silver',
+        ACTIVE: 'Recommended',
         CANDIDATE: 'Candidate',
         WARMING_UP: 'Warming',
         COOLING: 'Cooling',
@@ -110,7 +109,7 @@ export const scannerEn: typeof scannerZh = {
       filtered: 'No signals match the selected filters',
     },
     toast: {
-      scanDone: 'Scan complete: {universe} sampled, {platinum} Platinum / {silver} Silver',
+      scanDone: 'Scan complete: {universe} sampled, {active} recommended',
       scanPartial: 'Partial scan (upstream error): {universe} sampled',
       scanFailed: 'Scan failed: all upstream sources unavailable',
     },
