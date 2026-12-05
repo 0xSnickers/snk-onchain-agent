@@ -3,6 +3,10 @@ import type {
   ScannerMarketRegime,
   ScannerTier,
 } from "../../../../packages/contracts/src/scanner";
+import {
+  getLifecycleResonanceConfig,
+  getScannerChainConfig,
+} from "./scanner-config";
 import { evaluateMomentumChannels } from "./scanner-derivatives";
 import { classifyLifecycleStage, evaluateStageZeroGates } from "./scanner-gates";
 import { computeLiquidityCapUsd, resolveSignalTransition } from "./scanner-state";
@@ -28,8 +32,9 @@ export function classifyMarketRegime(
   const positiveRatio = changes.filter((v) => v > 0).length / changes.length;
   const medianVol = volumes[Math.floor(volumes.length / 2)]!;
 
-  if (positiveRatio >= 0.6 && medianVol >= 50_000) return "HOT";
-  if (positiveRatio <= 0.3 || medianVol < 10_000) return "COLD";
+  const cfg = getScannerChainConfig(samples[0]?.chain ?? "bsc");
+  if (positiveRatio >= 0.6 && medianVol >= cfg.regimeHotMedianVol1h) return "HOT";
+  if (positiveRatio <= 0.3 || medianVol < cfg.regimeColdMedianVol1h) return "COLD";
   return "NORMAL";
 }
 
@@ -157,6 +162,11 @@ export function evaluateScanBatch(
       activeChannelsCount: activeChannels.length,
       accelChannelsCount: accelChannels.length,
       decelChannelsCount: decelChannels.length,
+      hasCapitalOrChipsActive:
+        capitalCh.status === "RISING" ||
+        capitalCh.status === "ACCELERATING" ||
+        chipsCh.status === "RISING" ||
+        chipsCh.status === "ACCELERATING",
       rawScore,
     };
   });
@@ -206,23 +216,30 @@ export function evaluateScanBatch(
 
     let candidateTier: ScannerTier = "NONE";
     if (d.gateResult.passed) {
+      const chainCfg = getScannerChainConfig(d.sample.chain);
+      const stageCfg = getLifecycleResonanceConfig(d.lifecycleStage);
+      const leadLagOk =
+        !stageCfg.requireCapitalOrChips || d.hasCapitalOrChipsActive;
+
       const canPlatinum =
         d.deriv.sameSourceCount >= 3 &&
-        d.activeChannelsCount >= 3 &&
-        d.accelChannelsCount >= 2 &&
+        leadLagOk &&
+        d.activeChannelsCount >= stageCfg.platinumMinActive &&
+        d.accelChannelsCount >= stageCfg.platinumMinAccel &&
         !hasSevereConflict &&
         !d.gateResult.hasUnknownSecurity &&
-        antiChase <= 18 &&
+        antiChase <= stageCfg.platinumMaxAntiChase &&
         marketRegime !== "COLD" &&
         percentile >= platinumPercentileBar &&
         (d.lifecycleStage === "LAUNCHPAD_PRE" ||
-          (d.sample.liquidityUsd ?? 0) >= 35_000);
+          (d.sample.liquidityUsd ?? 0) >= chainCfg.platinumLiquidityUsd);
 
       const canSilver =
         d.deriv.sameSourceCount >= 2 &&
-        d.activeChannelsCount >= 2 &&
+        leadLagOk &&
+        d.activeChannelsCount >= stageCfg.silverMinActive &&
         !hasSevereConflict &&
-        antiChase <= 30 &&
+        antiChase <= stageCfg.silverMaxAntiChase &&
         percentile >= (marketRegime === "COLD" ? 75 : 55);
 
       candidateTier = canPlatinum ? "PLATINUM" : canSilver ? "SILVER" : "WATCH";

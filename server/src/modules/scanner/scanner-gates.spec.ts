@@ -138,4 +138,38 @@ describe("Scanner Stage 0 Hard Gates", () => {
     expect(res.degradedReasons).toContain("HONEYPOT_CHECK_UNAVAILABLE");
     expect(res.degradedReasons).toContain("TOP10_DISTRIBUTION_UNAVAILABLE");
   });
+
+  it("enforces Solana mint authority, fresh LP burn floor, and per-chain liquidity thresholds", () => {
+    const solMint = evaluateStageZeroGates(
+      makeSample({ chain: "solana", renounced: false }),
+      "SECONDARY_ACTIVE",
+      5,
+    );
+    expect(solMint.passed).toBe(false);
+    expect(solMint.gates.some((g) => g.code === "MINT_AUTHORITY" && g.status === "FAIL")).toBe(true);
+
+    const bscUnrenounced = evaluateStageZeroGates(
+      makeSample({ chain: "bsc", renounced: false }),
+      "SECONDARY_ACTIVE",
+      5,
+    );
+    expect(bscUnrenounced.passed).toBe(true);
+    expect(bscUnrenounced.hasUnknownSecurity).toBe(true);
+    expect(bscUnrenounced.degradedReasons).toContain("CONTRACT_NOT_RENOUNCED");
+
+    const lowLpFresh = evaluateStageZeroGates(
+      makeSample({ poolBurnedRatio: 0.2 }),
+      "MIGRATED_FRESH",
+      5,
+    );
+    expect(lowLpFresh.passed).toBe(false);
+    expect(lowLpFresh.gates.some((g) => g.code === "LP_BURN_LOCK" && g.status === "FAIL")).toBe(true);
+
+    expect(
+      evaluateStageZeroGates(makeSample({ chain: "bsc", liquidityUsd: 11_000 }), "SECONDARY_ACTIVE", 5).passed,
+    ).toBe(true);
+    expect(
+      evaluateStageZeroGates(makeSample({ chain: "solana", liquidityUsd: 11_000 }), "SECONDARY_ACTIVE", 5).passed,
+    ).toBe(false);
+  });
 });

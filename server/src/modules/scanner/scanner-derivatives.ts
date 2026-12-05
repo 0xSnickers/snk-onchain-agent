@@ -2,6 +2,7 @@ import type {
   ScannerChannelStatus,
   ScannerMomentumChannel,
 } from "../../../../packages/contracts/src/scanner";
+import { getScannerChainConfig } from "./scanner-config";
 import type { RawCandidateSample, SnapshotRecord } from "./scanner.types";
 
 export interface DerivativeSeriesSummary {
@@ -18,7 +19,7 @@ const fmtSigned = (v: number, d = 2) => `${v >= 0 ? "+" : ""}${v.toFixed(d)}`;
 
 function computeSeriesDerivatives(
   points: Array<{ value: number | null; tsMs: number }>,
-  mode: "relative" | "invertedRank",
+  mode: "relative" | "invertedRank" | "linear",
 ): { velocity: number | null; acceleration: number | null } {
   const valid = points.filter(
     (p): p is { value: number; tsMs: number } =>
@@ -34,8 +35,10 @@ function computeSeriesDerivatives(
     if (mode === "relative") {
       if (prev.value <= 0) continue;
       velocities.push((((curr.value - prev.value) / prev.value) * 100) / dtMin);
-    } else {
+    } else if (mode === "invertedRank") {
       velocities.push((prev.value - curr.value) / dtMin);
+    } else {
+      velocities.push((curr.value - prev.value) / dtMin);
     }
   }
   if (velocities.length === 0) return { velocity: null, acceleration: null };
@@ -62,6 +65,11 @@ function classifyChannelStatus(
   return "FLAT";
 }
 
+/**
+ * Computes deviation from an incremental-volume-weighted price anchor (approx VWAP).
+ * Uses interval volume deltas rather than raw rolling 1h totals so surging volume
+ * does not double-count earlier windows and bias the anchor toward recent highs.
+ */
 export function computeAntiChaseDeviationPct(
   series: SnapshotRecord[],
   currentPrice: number | null,
@@ -69,9 +77,21 @@ export function computeAntiChaseDeviationPct(
   if (currentPrice === null || currentPrice <= 0) return null;
   let weightedSum = 0;
   let totalWeight = 0;
+  let prevVol: number | null = null;
   for (const s of series) {
     if (s.priceUsd === null || s.priceUsd <= 0) continue;
-    const w = s.volume1hUsd !== null && s.volume1hUsd > 0 ? s.volume1hUsd : 1;
+    const currVol =
+      s.volume1hUsd !== null && s.volume1hUsd > 0 ? s.volume1hUsd : null;
+    let w = 1;
+    if (currVol !== null) {
+      if (prevVol !== null) {
+        const delta = currVol - prevVol;
+        w = delta > 0 ? delta : Math.max(1, currVol * 0.1);
+      } else {
+        w = Math.max(1, currVol * 0.1);
+      }
+      prevVol = currVol;
+    }
     weightedSum += s.priceUsd * w;
     totalWeight += w;
   }
@@ -84,6 +104,7 @@ export function evaluateMomentumChannels(
   sample: RawCandidateSample,
   history: SnapshotRecord[],
 ): DerivativeSeriesSummary {
+  const cfg = getScannerChainConfig(sample.chain);
   const sameSourceHistory = history
     .filter((h) => h.source === sample.source)
     .sort((a, b) => a.sampledAt.getTime() - b.sampledAt.getTime())
@@ -106,6 +127,7 @@ export function evaluateMomentumChannels(
       smartWalletSells: sample.smartWalletSells,
       smartWalletNetUsd: sample.smartWalletNetUsd,
       top10HolderPercent: sample.top10HolderPercent,
+      launchpadProgress: sample.launchpadProgress,
       rankPosition: sample.rankPosition,
       sampledAt: sample.sampledAt,
     },
@@ -170,22 +192,30 @@ export function evaluateMomentumChannels(
     series.map((s) => ({ value: s.buys1h, tsMs: s.sampledAt.getTime() })),
     "relative",
   );
-  const attVel =
-    rankD.velocity !== null && buyCntD.velocity !== null
+  const progressD = computeSeriesDerivatives(
+    series.map((s) => ({ value: s.launchpadProgress ?? null, tsMs: s.sampledAt.getTime() })),
+    "linear",
+  );
+
+  const hasRankOrBuys = rankD.velocity !== null || buyCntD.velocity !== null;
+  const attVel = hasRankOrBuys
+    ? rankD.velocity !== null && buyCntD.velocity !== null
       ? rankD.velocity * 0.6 + buyCntD.velocity * 0.4
-      : (rankD.velocity ?? buyCntD.velocity);
-  const attAcc =
-    rankD.acceleration !== null && buyCntD.acceleration !== null
+      : (rankD.velocity ?? buyCntD.velocity)
+    : progressD.velocity;
+  const attAcc = hasRankOrBuys
+    ? rankD.acceleration !== null && buyCntD.acceleration !== null
       ? rankD.acceleration * 0.6 + buyCntD.acceleration * 0.4
-      : (rankD.acceleration ?? buyCntD.acceleration);
+      : (rankD.acceleration ?? buyCntD.acceleration)
+    : progressD.acceleration;
   const attentionScore =
     attVel === null ? null : clamp(50 + attVel * 8 + (attAcc ?? 0) * 5, 0, 100);
 
   const rawCapitalStatus = classifyChannelStatus(
     volD.velocity,
     volD.acceleration,
-    0.8,
-    -0.8,
+    cfg.capitalRiseBar,
+    cfg.capitalFallBar,
   );
   // Sell-side dumping (buyRatio < 45%) must never count as positive capital inflow.
   const capitalStatus: ScannerChannelStatus =
@@ -224,7 +254,12 @@ export function evaluateMomentumChannels(
     },
     {
       channel: "price",
-      status: classifyChannelStatus(priceD.velocity, priceD.acceleration, 0.35, -0.45),
+      status: classifyChannelStatus(
+        priceD.velocity,
+        priceD.acceleration,
+        cfg.priceRiseBar,
+        cfg.priceFallBar,
+      ),
       score: round(priceScore, 1),
       velocity: round(priceD.velocity, 3),
       acceleration: round(priceD.acceleration, 3),
@@ -242,7 +277,9 @@ export function evaluateMomentumChannels(
       summary:
         attVel === null
           ? "代理注意力待连续采样（社媒源未启用）"
-          : `代理热度斜率 ${fmtSigned(attVel)}/m（榜单与买盘代理）`,
+          : hasRankOrBuys
+            ? `代理热度斜率 ${fmtSigned(attVel)}/m（榜单与买盘代理）`
+            : `内盘进度斜率 ${fmtSigned(attVel)}%/m（发射进度代理）`,
     },
   ];
 

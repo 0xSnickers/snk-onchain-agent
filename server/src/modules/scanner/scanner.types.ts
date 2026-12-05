@@ -59,6 +59,7 @@ export interface SnapshotRecord {
   smartWalletSells: number | null;
   smartWalletNetUsd: number | null;
   top10HolderPercent: number | null;
+  launchpadProgress?: number | null;
   rankPosition: number | null;
   sampledAt: Date;
 }

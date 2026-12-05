@@ -2,16 +2,14 @@ import type {
   ScannerGateCheck,
   ScannerLifecycleStage,
 } from "../../../../packages/contracts/src/scanner";
+import { getScannerChainConfig } from "./scanner-config";
 import type { RawCandidateSample } from "./scanner.types";
 
-const MIN_DEX_LIQUIDITY_USD = 10_000;
 const MAX_TOP10_PERCENT = 45;
 const MAX_BUNDLER_PERCENT = 35;
 const MAX_RAT_TRADER_PERCENT = 25;
 const MAX_DEV_HOLD_PERCENT = 20;
 const MAX_SELL_TAX_PERCENT = 10;
-const MAX_1H_CHANGE_CIRCUIT_BREAKER = 180;
-const MAX_ANTI_CHASE_DEVIATION_PCT = 45;
 
 export interface GateEvaluationResult {
   passed: boolean;
@@ -49,6 +47,7 @@ export function evaluateStageZeroGates(
   stage: ScannerLifecycleStage,
   antiChaseDeviationPct: number | null,
 ): GateEvaluationResult {
+  const cfg = getScannerChainConfig(sample.chain);
   const gates: ScannerGateCheck[] = [];
   const degradedReasons: string[] = [];
   let passed = true;
@@ -78,7 +77,7 @@ export function evaluateStageZeroGates(
     });
   }
 
-  // 2. Liquidity floor or launchpad progress floor
+  // 2. Liquidity floor or launchpad progress floor (chain-calibrated)
   if (stage === "LAUNCHPAD_PRE") {
     if (sample.launchpadProgress !== null && sample.launchpadProgress >= 20) {
       gates.push({
@@ -102,12 +101,12 @@ export function evaluateStageZeroGates(
       status: "UNKNOWN",
       detail: "流动性字段缺失，禁止高档位评定",
     });
-  } else if (sample.liquidityUsd < MIN_DEX_LIQUIDITY_USD) {
+  } else if (sample.liquidityUsd < cfg.minDexLiquidityUsd) {
     passed = false;
     gates.push({
       code: "LIQUIDITY_FLOOR",
       status: "FAIL",
-      detail: `流动性 $${Math.round(sample.liquidityUsd).toLocaleString()} 低于 $${MIN_DEX_LIQUIDITY_USD.toLocaleString()} 底线`,
+      detail: `流动性 $${Math.round(sample.liquidityUsd).toLocaleString()} 低于 ${sample.chain.toUpperCase()} $${cfg.minDexLiquidityUsd.toLocaleString()} 底线`,
     });
   } else {
     gates.push({
@@ -142,7 +141,73 @@ export function evaluateStageZeroGates(
     });
   }
 
-  // 4. Anti-manipulation & contract authority redlines (freeze, tax, bundler/rat/dev)
+  // 4. Contract mint/ownership renounced & LP burn/lock checks
+  if (sample.renounced === false) {
+    if (sample.chain === "solana") {
+      passed = false;
+      gates.push({
+        code: "MINT_AUTHORITY",
+        status: "FAIL",
+        detail: "Solana 铸币权限未弃权，存在无限增发风险",
+      });
+    } else {
+      hasUnknownSecurity = true;
+      degradedReasons.push("CONTRACT_NOT_RENOUNCED");
+      gates.push({
+        code: "CONTRACT_OWNERSHIP",
+        status: "UNKNOWN",
+        detail: "合约所有权未弃权，禁止评为白金档",
+      });
+    }
+  } else if (sample.renounced === true) {
+    gates.push({
+      code: sample.chain === "solana" ? "MINT_AUTHORITY" : "CONTRACT_OWNERSHIP",
+      status: "PASS",
+      detail:
+        sample.chain === "solana"
+          ? "Solana 铸币权限已弃权"
+          : "合约所有权已弃权",
+    });
+  }
+
+  if (stage !== "LAUNCHPAD_PRE") {
+    if (sample.poolBurnedRatio !== null) {
+      if (sample.poolBurnedRatio < cfg.minPoolBurnedRatio) {
+        const pct = (sample.poolBurnedRatio * 100).toFixed(0);
+        if (stage === "MIGRATED_FRESH") {
+          passed = false;
+          gates.push({
+            code: "LP_BURN_LOCK",
+            status: "FAIL",
+            detail: `新迁移池子 LP 销毁/锁定仅 ${pct}%（低于 ${(cfg.minPoolBurnedRatio * 100).toFixed(0)}%），存在撤池风险`,
+          });
+        } else {
+          hasUnknownSecurity = true;
+          degradedReasons.push("LP_BURN_LOW");
+          gates.push({
+            code: "LP_BURN_LOCK",
+            status: "UNKNOWN",
+            detail: `池子 LP 销毁/锁定比例偏低（${pct}%），禁止评为白金档`,
+          });
+        }
+      } else {
+        gates.push({
+          code: "LP_BURN_LOCK",
+          status: "PASS",
+          detail: `池子 LP 销毁/锁定 ${(sample.poolBurnedRatio * 100).toFixed(0)}% 达标`,
+        });
+      }
+    } else {
+      degradedReasons.push("LP_BURN_UNAVAILABLE");
+      gates.push({
+        code: "LP_BURN_LOCK",
+        status: "UNKNOWN",
+        detail: "缺少 LP 销毁/锁定数据，已降级置信度",
+      });
+    }
+  }
+
+  // 5. Anti-manipulation & contract authority redlines (freeze, tax, bundler/rat/dev)
   if (sample.renouncedFreeze === false) {
     passed = false;
     gates.push({
@@ -172,13 +237,13 @@ export function evaluateStageZeroGates(
     });
   }
 
-  // 5. Extreme chase circuit breaker (prefer not chasing highs)
+  // 6. Extreme chase circuit breaker (chain-calibrated, prefer not chasing highs)
   const hit1hBreaker =
     sample.change1hPercent !== null &&
-    sample.change1hPercent > MAX_1H_CHANGE_CIRCUIT_BREAKER;
+    sample.change1hPercent > cfg.max1hChangeCircuitBreaker;
   const hitAnchorBreaker =
     antiChaseDeviationPct !== null &&
-    antiChaseDeviationPct > MAX_ANTI_CHASE_DEVIATION_PCT;
+    antiChaseDeviationPct > cfg.maxAntiChaseDeviationPct;
 
   if (hit1hBreaker || hitAnchorBreaker) {
     passed = false;

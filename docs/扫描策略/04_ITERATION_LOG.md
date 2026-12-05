@@ -67,6 +67,16 @@
   3. **修通状态机闭环与防抖**：`COOLING` 状态持续追踪极值并可正常转入 `INVALIDATED`（同步触发 `INVALIDATED_EXIT` 告警）；新增 4h 超时止损（`TIME_STOP_EXPIRED`，峰值涨幅不足 `+10%` 且非白金）；新增 `INVALIDATED` 后 60 分钟防抖冷却期与失效后低点追踪（`postInvalidationLowUsd`）。
   4. **修正影子评估档位归因**：新增迁移 `20261205000000_scanner_phase1_shadow_tracking`（`triggeredTier`、`postInvalidationLowUsd`），失效标的保留原触发档位计入 `Tier Lift`，并输出失效保护均值 `avgInvalidationProtectionPct`。
 
+### Round 4（2026-12-05）— Phase 2 风控补全、双链参数分离与生命周期分型共振
+
+- **参与 Agent / 角色**：Gemini / Full-stack Engineering（分支 `dev-gemini-cloude`）
+- **关联议题**：`Q-01`、`Q-03`、`Q-04`、`Q-05`、`Q-06`
+- **落地内容**：
+  1. **双链独立参数表**（`scanner-config.ts`）：分离 BSC 与 Solana 的流动性底线（`$10k/$35k` vs `$12k/$40k`）、Regime 成交额阈值（`$50k/$10k` vs `$80k/$15k`）、防追高熔断（`180%/45%` vs `220%/50%`）与通道斜率阈值。
+  2. **补齐 Stage 0 权限与 LP 销毁硬门槛**（`scanner-gates.ts`）：接入 Solana 铸币权限（`MINT_AUTHORITY` 未弃权直接一票否决）、BSC 合约所有权降级告警（`CONTRACT_NOT_RENOUNCED` 禁白金），以及 `MIGRATED_FRESH` 池子 LP 销毁/锁定低于 50% 直接拦截（`LP_BURN_LOCK`）。
+  3. **风控快照全量落库**：新增迁移 `20261205010000_scanner_phase2_risk_snapshots`，在 `ScannerSnapshot` 中持久化 `renouncedFreeze`、`bundlerRatePercent`、`ratTraderPercent`、`devHoldPercent`、`sellTaxPercent` 供后续回测复现。
+  4. **生命周期差异化共振与增量 VWAP 锚点**（`scanner-derivatives.ts` / `scanner-engine.ts`）：`LAUNCHPAD_PRE` 与 `MIGRATED_FRESH` 启用 Lead-Lag 约束（要求资金或筹码至少一维领先激活，防止纯价格脉冲/刷榜误入）；内盘缺榜单/买卖笔数时改用 `launchpadProgress` 进度斜率代理注意力；反追高锚点改为周期成交增量加权，避免滚动 1h 累计量重复计权。
+
 ---
 
 ## 新一轮研讨追加模板（供后续 Agent 复制使用）

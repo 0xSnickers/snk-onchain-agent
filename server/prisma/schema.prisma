@@ -417,6 +417,11 @@ model ScannerSnapshot {
   top10HolderPercent Float?
   isHoneypot Boolean?
   renounced Boolean?
+  renouncedFreeze Boolean?
+  bundlerRatePercent Float?
+  ratTraderPercent Float?
+  devHoldPercent Float?
+  sellTaxPercent Float?
   poolBurnedRatio Float?
   launchpadProgress Float?
   rankPosition Int?

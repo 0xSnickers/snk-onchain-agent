@@ -369,4 +369,69 @@ describe("Scanner Strategy Engine (Stage 0-5)", () => {
     expect(sig.triggerPriceUsd).toBe(0.02);
     expect(sig.postInvalidationLowUsd).toBe(0.011);
   });
+
+  it("applies chain-calibrated regime thresholds (BSC vs Solana)", () => {
+    const bsc60k = [
+      makeSample("1", { chain: "bsc", volume1hUsd: 60_000, change1hPercent: 10 }),
+      makeSample("2", { chain: "bsc", volume1hUsd: 65_000, change1hPercent: 12 }),
+      makeSample("3", { chain: "bsc", volume1hUsd: 55_000, change1hPercent: 8 }),
+    ];
+    const sol60k = bsc60k.map((x) => ({ ...x, chain: "solana" as const }));
+    expect(classifyMarketRegime(bsc60k)).toBe("HOT");
+    expect(classifyMarketRegime(sol60k)).toBe("NORMAL");
+  });
+
+  it("uses launchpadProgress slope as attention proxy for LAUNCHPAD_PRE tokens", () => {
+    const lp = makeSample("lp", {
+      source: "AGENT_LAUNCHPADS",
+      launchpadProgress: 75,
+      buys1h: null,
+      sells1h: null,
+      rankPosition: null,
+      holders: 400,
+    });
+    const history = new Map<string, SnapshotRecord[]>([
+      [
+        lp.tokenAddressNormalized,
+        makeHistory(
+          "AGENT_LAUNCHPADS",
+          { launchpadProgress: 40, buys1h: null, sells1h: null, rankPosition: null, holders: 300 },
+          { launchpadProgress: 55, buys1h: null, sells1h: null, rankPosition: null, holders: 350 },
+        ),
+      ],
+    ]);
+    const { evaluated } = evaluateScanBatch([lp], history, new Map(), now);
+    const att = evaluated[0]!.details.momentum.find((m) => m.channel === "attention")!;
+    expect(att.status).toBe("ACCELERATING");
+    expect(att.summary).toContain("内盘进度斜率");
+  });
+
+  it("enforces MIGRATED_FRESH lead-lag rule: price+attention without capital/chips cannot enter ACTIVE_SILVER", () => {
+    const freshNoCapital = makeSample("f", {
+      tokenCreatedAt: new Date("2026-12-02T09:00:00Z"), // <24h -> MIGRATED_FRESH
+      priceUsd: 0.021,
+      volume1hUsd: 78_000, // slightly declining from 80k -> capital not active
+      holders: 1050, // flat -> chips not active
+      smartWalletBuys: 0,
+      smartWalletSells: 0,
+      smartWalletNetUsd: 0,
+      rankPosition: 2,
+      buys1h: 220,
+      sells1h: 90,
+    });
+    const history = new Map<string, SnapshotRecord[]>([
+      [
+        freshNoCapital.tokenAddressNormalized,
+        makeHistory(
+          "GMGN_TRENDING",
+          { priceUsd: 0.017, volume1hUsd: 80_000, holders: 1050, rankPosition: 14, buys1h: 90 },
+          { priceUsd: 0.0185, volume1hUsd: 79_000, holders: 1050, rankPosition: 8, buys1h: 150 },
+        ),
+      ],
+    ]);
+    const { evaluated } = evaluateScanBatch([freshNoCapital], history, new Map(), now);
+    expect(evaluated[0]!.lifecycleStage).toBe("MIGRATED_FRESH");
+    expect(evaluated[0]!.state).toBe("CANDIDATE");
+    expect(evaluated[0]!.tier).toBe("WATCH");
+  });
 });
