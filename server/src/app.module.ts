@@ -1,3 +1,4 @@
+import { WatchModule } from "./modules/watch/watch.module";
 import { ActivityModule } from "./modules/wallet-activity/activity.module";
 import { AgentModule } from "./modules/agent-runs/agent.module";
 import { Controller, Get, Module } from "@nestjs/common";
@@ -19,7 +20,7 @@ class HealthController {
   }
 }
 @Module({
-  imports: [WalletModule, MarketModule, KolModule, AgentModule, ActivityModule, SniperModule],
+  imports: [WatchModule, WalletModule, MarketModule, KolModule, AgentModule, ActivityModule, SniperModule],
   controllers: [HealthController],
   providers: [PrismaService],
 })

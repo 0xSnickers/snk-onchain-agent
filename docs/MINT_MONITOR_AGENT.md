@@ -2,6 +2,7 @@
 
 > 日期：2026-10-27  
 > 状态：v0.2 已实现；默认关闭真实广播，主网执行须另行配置与验收  
+> 前端现状（2026-11-29）：唯一前端为 `mobile/`（Expo）；原 `web/` Vite 工作台已删除。公开入口为 `/snk-onchain-agent/`。  
 > 适用范围：`snk-onchain-agent` 本机 companion；对接 Binance Agentic Wallet（`baw`）运行记录与日志  
 > 相关文档：[IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) · [API_CONTRACT.md](./API_CONTRACT.md) · [MULTI_WALLET_DETECTION_EXECUTION.md](./MULTI_WALLET_DETECTION_EXECUTION.md)
 
@@ -53,10 +54,8 @@
 ## 3. 与现有架构的衔接
 
 ```text
-web/  Workspace
-  └─ components/feature/
-       MintMonitorPanel.tsx      # 候选、简报、运行时间线
-       AgentRunPanel.tsx         # Agent Wallet 运行记录 / 日志
+mobile/                 唯一前端（Expo；原 web/ Vite 工作台已于 2026-11-29 删除）
+  src/features/         候选、简报、运行时间线、Agent 运行记录等 UI
 
 server/src/modules/
   wallet/          # 已有：status/signin/overview；扩展白名单命令

@@ -4,8 +4,11 @@
   "scripts": {
     "setup": "bash scripts/setup.sh",
     "dev": "bash scripts/dev.sh",
+    "mobile:web": "npm --prefix mobile run web",
+    "mobile:build": "npm --prefix mobile run build:web",
     "check": "bash scripts/check-all.sh",
     "smoke": "node scripts/smoke.mjs",
+    "git:prune": "bash scripts/prune-merged.sh",
     "db:up": "docker compose up -d --wait",
     "db:migrate": "npm --prefix server run prisma:deploy",
     "import:baw-mints": "node scripts/import-baw-free-mints.mjs",

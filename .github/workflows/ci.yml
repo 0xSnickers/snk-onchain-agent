@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, test, main]
+  push:
+    branches: [dev, "feature/**", "fix/**"]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: lint-test-build
+    runs-on: ubuntu-latest
+    env:
+      AGENT_EXECUTION_ENABLED: "false"
+      DATABASE_URL: postgresql://test:test@127.0.0.1:55432/test?schema=public
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.22"
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            mobile/package-lock.json
+
+      - name: Install npm 11
+        run: npm install -g npm@11.21.1
+
+      - name: Install dependencies
+        run: |
+          npm ci --prefix server
+          npm ci --prefix mobile
+
+      - name: Apply database migrations
+        run: npm --prefix server run prisma:deploy
+
+      - name: Stage tradingview lib sibling
+        run: |
+          dest="$(dirname "$GITHUB_WORKSPACE")/snk-tradingview-lib"
+          src="deploy/vendor/snk-tradingview-lib"
+          if [[ ! -d "$src/packages/react/dist" ]]; then
+            echo "missing $src/packages/react/dist; frontend web export cannot resolve @snk-tradingview-lib" >&2
+            exit 1
+          fi
+          mkdir -p "$dest"
+          cp -a "$src/." "$dest/"
+
+      - name: Run repository checks
+        run: bash scripts/check-all.sh

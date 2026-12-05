@@ -7,8 +7,12 @@ logs/
 *.tsbuildinfo
 .DS_Store
 .playwright-cli/
+.expo/
 output/
 
 # Local wallet ledgers, holder snapshots and candidate handoffs
 /data/*.json
 /data/outbox/
+
+# Licensed TradingView Charting Library assets (synced locally via @snk-tradingview-lib/cli)
+mobile/public/tradingview/

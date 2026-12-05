@@ -1,4 +1,4 @@
-export interface WalletIdentity {scope:string;address:string;addresses:{binanceChainId:string;chainName:string;address:string}[]}
+export type { WalletIdentity } from "./wallet";
 export interface AgentConfig {enabled:boolean;executionEnabled:boolean;autoFree:boolean;discoveryEnabled:boolean;socialEnabled:boolean;intervalMs:number;rpcConfigured:boolean;maxGasWei:string}
 export interface AgentAction {id:string;seq:number;name:string;decision:string;requestId:string|null;txHash:string|null;riskSummary:string;detailJson:unknown;durationMs:number|null;createdAt:string}
 export interface AgentRun {id:string;kind:string;status:string;trigger:string;summary:string;errorCode:string|null;errorMessage:string|null;candidateId:string|null;walletScope?:string|null;startedAt:string;finishedAt:string|null}

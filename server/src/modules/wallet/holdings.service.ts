@@ -1,173 +1,253 @@
 import { Injectable } from "@nestjs/common";
 import { AppError } from "../../common/http";
-import { NetworkService } from "../../common/network.service";
-import { holderMeta, readHoldersSnapshot, type HolderConfidence } from "./holders-snapshot";
-import { LedgerContract, readLedger } from "./wallet-delegation";
+import {
+  ConnectedWalletService,
+  ConnectedChain,
+} from "./connected-wallet.service";
+import { ConnectedHoldingsProvider } from "./connected-holdings.provider";
+import {
+  ChainlinkPriceProvider,
+  NativePriceQuote,
+  nativeValueUsd,
+} from "./chainlink-price.provider";
+import type { WalletHoldings } from "../../../../packages/contracts/src/wallet";
 
-const RPC = "https://bsc-dataseed.binance.org";
-const WBNB = "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c";
-const BALANCE_OF = "0x70a08231";
-const DECIMALS = "0x313ce567";
-
-export interface HoldingAsset {
-  kind: "NATIVE" | "TOKEN" | "NFT";
-  symbol: string;
-  name: string;
-  contractAddress: string | null;
-  balance: string;
-  decimals: number | null;
-  valueUsd: string | null;
-  holders: number | null;
-  holdersConfidence: HolderConfidence | null;
+const BALANCE_TTL = 180_000;
+// After this age a balance is historical only, even while refreshes back off.
+const MAX_AGE_MS = 180_000;
+const REFRESH_BACKOFF = 15_000;
+interface Snapshot {
+  until: number;
+  retryAt: number;
+  version: number;
+  value: WalletHoldings;
 }
+
 @Injectable()
 export class HoldingsService {
-  private cache?: { until: number; value: unknown };
-  constructor(private readonly network: NetworkService) {}
-  async current() {
-    if (this.cache && this.cache.until > Date.now()) return this.cache.value;
-    const ledger = readLedger();
-    const value = await this.collect(ledger.address, ledger.scope, ledger.contracts);
-    this.cache = { until: Date.now() + 20000, value };
+  private readonly cache = new Map<string, Snapshot>();
+  private readonly pending = new Map<
+    string,
+    {
+      balance: boolean;
+      value: Promise<WalletHoldings>;
+    }
+  >();
+
+  constructor(
+    private readonly wallet: ConnectedWalletService,
+    private readonly provider: ConnectedHoldingsProvider,
+    private readonly prices: ChainlinkPriceProvider,
+  ) {}
+
+  async current(
+    fresh = false,
+    chain: ConnectedChain = "bsc",
+  ): Promise<WalletHoldings> {
+    const identity = await this.identity(chain);
+    const version = this.wallet.connectionVersion;
+    const key = `${chain}:${identity.scope}`;
+    for (const [cachedKey, snapshot] of this.cache)
+      if (
+        snapshot.version !== version ||
+        (cachedKey.startsWith(`${chain}:`) && cachedKey !== key)
+      )
+        this.cache.delete(cachedKey);
+    const cached = this.cache.get(key);
+    // A failed refresh never grants another full balance TTL, even for fresh.
+    if (cached && cached.retryAt > Date.now())
+      return this.snapshotValue(cached.value);
+    const pendingKey = `${version}:${key}`;
+    const existing = this.pending.get(pendingKey);
+    if (existing) {
+      // A manual refresh must not be satisfied by a price-only refresh.
+      if (fresh && !existing.balance) {
+        await existing.value;
+        return this.current(true, chain);
+      }
+      return existing.value;
+    }
+    const task = this.refresh(chain, identity, version, key, cached, fresh);
+    this.pending.set(pendingKey, {
+      balance: fresh || !cached || cached.until <= Date.now(),
+      value: task,
+    });
+    try {
+      return await task;
+    } finally {
+      if (this.pending.get(pendingKey)?.value === task)
+        this.pending.delete(pendingKey);
+    }
+  }
+
+  private snapshotValue(value: WalletHoldings): WalletHoldings {
+    const stale =
+      value.refreshError !== null ||
+      Date.now() >= Date.parse(value.fetchedAt) + MAX_AGE_MS;
+    return stale === value.stale ? value : { ...value, stale };
+  }
+
+  private async identity(chain: ConnectedChain) {
+    // An unavailable status is not proof of disconnect. Fail this request,
+    // retaining last-good for use only after identity is confirmed again.
+    try {
+      const identity = await this.wallet.current(chain);
+      // A status snapshot includes both chains. Invalidate only addresses that
+      // are confirmed changed/missing, even if this request is for the other chain.
+      if (identity.addresses) {
+        for (const [key, snapshot] of this.cache) {
+          const candidates = identity.addresses.filter(
+            (a) => a.binanceChainId === snapshot.value.chainId,
+          );
+          const normalize = (address: string) =>
+            snapshot.value.chainId === "56" ? address.toLowerCase() : address;
+          if (
+            candidates.length !== 1 ||
+            normalize(candidates[0].address) !==
+              normalize(snapshot.value.address)
+          )
+            this.cache.delete(key);
+        }
+      }
+      return identity;
+    } catch (error) {
+      for (const [key, snapshot] of this.cache)
+        if (
+          snapshot.version !== this.wallet.connectionVersion ||
+          (error instanceof AppError &&
+            (error.code === "WALLET_NOT_CONNECTED" ||
+              (key.startsWith(`${chain}:`) &&
+                ["WALLET_CHANGED", "WALLET_ADDRESS_MISSING"].includes(
+                  error.code,
+                ))))
+        )
+          this.cache.delete(key);
+      throw error;
+    }
+  }
+
+  private async verify(
+    chain: ConnectedChain,
+    identity: Awaited<ReturnType<ConnectedWalletService["current"]>>,
+    version: number,
+  ) {
+    const latest = await this.identity(chain);
+    if (
+      latest.scope !== identity.scope ||
+      latest.address !== identity.address ||
+      this.wallet.connectionVersion !== version
+    ) {
+      for (const [key, snapshot] of this.cache)
+        if (
+          key.startsWith(`${chain}:`) ||
+          snapshot.version !== this.wallet.connectionVersion
+        )
+          this.cache.delete(key);
+      throw new AppError(
+        "WALLET_CHANGED",
+        "Connected wallet changed during balance read",
+        409,
+      );
+    }
+  }
+
+  private async refresh(
+    chain: ConnectedChain,
+    identity: Awaited<ReturnType<ConnectedWalletService["current"]>>,
+    version: number,
+    key: string,
+    cached: Snapshot | undefined,
+    fresh: boolean,
+  ): Promise<WalletHoldings> {
+    // Lazily shared by the balance and both feeds; cached prices need no RPC.
+    let block: Promise<string> | undefined;
+    const getBlock = () => (block ??= this.provider.bscBlock());
+    const reuseBalance = !fresh && cached && cached.until > Date.now();
+    let native;
+    try {
+      native = reuseBalance
+        ? cached.value.assets[0]
+        : chain === "bsc"
+          ? await this.provider.native(
+              chain,
+              identity.address,
+              await getBlock(),
+            )
+          : await this.provider.native(chain, identity.address);
+    } catch (error) {
+      await this.verify(chain, identity, version);
+      if (
+        cached &&
+        error instanceof AppError &&
+        ["TOKEN_RPC_ERROR", "TOKEN_RPC_RATE_LIMITED"].includes(error.code)
+      ) {
+        cached.retryAt = Date.now() + REFRESH_BACKOFF;
+        // Even an early manual refresh failure becomes eligible again after
+        // backoff; it must not wait out the remainder of the old balance TTL.
+        cached.until = Math.min(cached.until, Date.now());
+        cached.value = {
+          ...cached.value,
+          stale: true,
+          refreshError: error.code,
+          maxAgeMs: MAX_AGE_MS,
+        };
+        return this.snapshotValue(cached.value);
+      }
+      throw error;
+    }
+    const fetchedAt = reuseBalance
+      ? cached.value.fetchedAt
+      : new Date(Date.now()).toISOString();
+    // No feed reads before a real balance has been successfully parsed.
+    const quote = async (
+      quoteChain: ConnectedChain,
+    ): Promise<NativePriceQuote | null> => {
+      try {
+        return await this.prices.quote(quoteChain, getBlock);
+      } catch {
+        return null;
+      }
+    };
+    const [bnbQuote, solQuote] = await Promise.all([
+      quote("bsc"),
+      quote("solana"),
+    ]);
+    await this.verify(chain, identity, version);
+    const value: WalletHoldings = {
+      address: identity.address,
+      scope: identity.scope,
+      chainId: chain === "bsc" ? "56" : "CT_501",
+      source: chain === "bsc" ? "BSC_RPC" : "SOLANA_RPC",
+      addressSource: "WALLET_STATUS_ADDRESSES",
+      coverage: "NATIVE_ONLY",
+      // This timestamp describes the balance, including when only prices change.
+      fetchedAt,
+      stale: Date.now() >= Date.parse(fetchedAt) + MAX_AGE_MS,
+      refreshError: null,
+      maxAgeMs: MAX_AGE_MS,
+      bnbPriceUsd: bnbQuote?.priceUsd ?? null,
+      solPriceUsd: solQuote?.priceUsd ?? null,
+      holdersSnapshot: null,
+      failures: [],
+      imageFailures: [],
+      imageMetadata: { dataSvgDiscarded: 0 },
+      assets: [
+        {
+          ...native,
+          valueUsd: nativeValueUsd(
+            chain,
+            native.balance,
+            chain === "bsc" ? bnbQuote : solQuote,
+          ),
+        },
+      ],
+    };
+    this.cache.set(key, {
+      until: reuseBalance ? cached.until : Date.now() + BALANCE_TTL,
+      retryAt: 0,
+      version,
+      value,
+    });
     return value;
   }
-  async collect(address: string, scope: string, contracts: LedgerContract[]) {
-    const chainId = await this.rpc<string>("eth_chainId", []);
-    if (chainId !== "0x38")
-      throw new AppError("RPC_CHAIN_MISMATCH", "Balance RPC is not BNB Smart Chain", 502);
-    const native = await this.rpc<string>("eth_getBalance", [address, "latest"]);
-    const bnb = formatUnits(hex(native), 18);
-    const price = await this.bnbPrice();
-    const assets: HoldingAsset[] = [
-      {
-        kind: "NATIVE",
-        symbol: "BNB",
-        name: "BNB",
-        contractAddress: null,
-        balance: bnb,
-        decimals: 18,
-        valueUsd: price ? mul(bnb, price) : null,
-        holders: null,
-        holdersConfidence: null,
-      },
-    ];
-    const failures: LedgerContract[] = [];
-    const rows = await Promise.all(
-      contracts.map(async (contract) => {
-        try {
-          return await this.token(address, contract);
-        } catch {
-          failures.push(contract);
-          return null;
-        }
-      }),
-    );
-    for (const row of rows) if (row) assets.push(row);
-    const snapshot = readHoldersSnapshot();
-    for (const asset of assets) {
-      const meta = holderMeta(snapshot, asset.contractAddress);
-      asset.holders = meta.holders;
-      asset.holdersConfidence = meta.holdersConfidence;
-    }
-    return {
-      address,
-      scope,
-      chainId: "56",
-      source: "BSC_RPC",
-      fetchedAt: new Date().toISOString(),
-      bnbPriceUsd: price,
-      holdersSnapshot: snapshot ? { fetchedAt: snapshot.fetchedAt } : null,
-      failures: failures.map((contract) => ({
-        contractAddress: contract.address,
-        name: contract.name,
-        ...holderMeta(snapshot, contract.address),
-      })),
-      assets,
-    };
-  }
-  private async token(holder: string, contract: LedgerContract): Promise<HoldingAsset | null> {
-    const raw = hex(
-      await this.rpc<string>("eth_call", [
-        { to: contract.address, data: BALANCE_OF + holder.slice(2).padStart(64, "0") },
-        "latest",
-      ]),
-    );
-    if (raw === 0n) return null;
-    if (raw <= 1_000_000n)
-      return {
-        kind: "NFT",
-        symbol: contract.name,
-        name: contract.name,
-        contractAddress: contract.address,
-        balance: raw.toString(),
-        decimals: 0,
-        valueUsd: null,
-        holders: null,
-        holdersConfidence: null,
-      };
-    const decimals = Number(
-      hex(await this.rpc<string>("eth_call", [{ to: contract.address, data: DECIMALS }, "latest"])),
-    );
-    if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36)
-      throw new AppError("RPC_ERROR", "Token decimals are invalid");
-    return {
-      kind: "TOKEN",
-      symbol: contract.name,
-      name: contract.name,
-      contractAddress: contract.address,
-      balance: formatUnits(raw, decimals),
-      decimals,
-      valueUsd: null,
-      holders: null,
-      holdersConfidence: null,
-    };
-  }
-  private async bnbPrice() {
-    try {
-      const body = await this.network.json<{ pairs?: { chainId?: string; priceUsd?: string }[] }>(
-        `https://api.dexscreener.com/latest/dex/tokens/${WBNB}`,
-      );
-      const price = body.pairs?.find((pair) => pair.chainId === "bsc")?.priceUsd;
-      return price && Number(price) > 0 ? price : null;
-    } catch {
-      return null;
-    }
-  }
-  private rpc<T>(method: string, params: unknown[]) {
-    return this.network
-      .json<{ result?: T; error?: { message?: string } }>(RPC, {
-        jsonrpc: "2.0",
-        id: 1,
-        method,
-        params,
-      })
-      .then((body) => {
-        if (body.error || body.result === undefined)
-          throw new AppError("ASSETS_UNAVAILABLE", body.error?.message || "Balance RPC failed", 502);
-        return body.result;
-      });
-  }
-}
-function hex(value: string) {
-  if (!/^0x[0-9a-f]*$/i.test(value))
-    throw new AppError("ASSETS_UNAVAILABLE", "Balance RPC returned a non-hex value", 502);
-  return value === "0x" ? 0n : BigInt(value);
-}
-function formatUnits(raw: bigint, decimals: number) {
-  const base = 10n ** BigInt(decimals);
-  const whole = raw / base;
-  const fraction = (raw % base).toString().padStart(decimals, "0").replace(/0+$/, "");
-  return fraction ? `${whole}.${fraction}` : whole.toString();
-}
-function mul(amount: string, price: string) {
-  const [aw, af = ""] = amount.split(".");
-  const [pw, pf = ""] = price.split(".");
-  const scale = 8;
-  const a = BigInt((aw + af).padEnd(aw.length + scale, "0").slice(0, aw.length + scale));
-  const p = BigInt((pw + pf).padEnd(pw.length + scale, "0").slice(0, pw.length + scale));
-  const product = a * p;
-  const text = product.toString().padStart(scale * 2 + 1, "0");
-  const whole = text.slice(0, -scale * 2);
-  const fraction = text.slice(-scale * 2, -scale).replace(/0+$/, "");
-  return fraction ? `${whole}.${fraction}` : whole;
 }

@@ -7,6 +7,23 @@ const mixed = "0x" + "aB".repeat(20),
   contract = "0x" + "12".repeat(20);
 const doc = { walletAddress: mixed, walletScope: "EVM:" + mixed, mints: [] };
 describe("Ledger identity normalization", () => {
+  it("preserves only validated receipt hints inside the wallet partition", () => {
+    const txHash = "0x" + "AB".repeat(32);
+    expect(
+      parseMintLedger({
+        ...doc,
+        mints: [{ contractAddress: contract, txHash }],
+      }).contracts,
+    ).toEqual([
+      { address: contract, name: "Token", txHash: txHash.toLowerCase() },
+    ]);
+    expect(
+      parseMintLedger({
+        ...doc,
+        mints: [{ contractAddress: contract, txHash: "bad" }],
+      }).contracts,
+    ).toEqual([{ address: contract, name: "Token" }]);
+  });
   it("accepts legacy checksum casing and returns the canonical partition", () => {
     expect(parseMintLedger(doc)).toMatchObject({
       address: mixed.toLowerCase(),

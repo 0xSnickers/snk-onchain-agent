@@ -9,6 +9,7 @@ export function normalizeLedgerScope(value: unknown): string | null {
 export interface LedgerContract {
   address: string;
   name: string;
+  txHash?: string;
 }
 export function parseMintLedger(value: unknown) {
   const doc = value as {
@@ -17,6 +18,7 @@ export function parseMintLedger(value: unknown) {
     walletScope?: unknown;
     mints?: {
       contractAddress?: unknown;
+      txHash?: unknown;
       name?: string;
       symbol?: string;
       walletScope?: unknown;
@@ -66,6 +68,10 @@ export function parseMintLedger(value: unknown) {
     contracts.set(contract, {
       address: contract,
       name: mint.name || mint.symbol || "Token",
+      ...(typeof mint.txHash === "string" &&
+      /^0x[0-9a-f]{64}$/i.test(mint.txHash)
+        ? { txHash: mint.txHash.toLowerCase() }
+        : {}),
     });
   }
   return { scope, address, contracts: [...contracts.values()] };

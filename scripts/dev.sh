@@ -21,8 +21,8 @@ if [ "$ready" -ne 1 ]; then
   echo 'API did not become ready. See logs/server.log' >&2
   exit 1
 fi
-npm --prefix web run dev > logs/web.log 2>&1 &
-web_pid=$!
-trap 'kill "$server_pid" "$web_pid" 2>/dev/null || true; wait || true' EXIT INT TERM
-printf 'Web: http://127.0.0.1:5173\nAPI: http://127.0.0.1:9010/api/v1/health\nLogs: logs/server.log and logs/web.log\n'
+npm --prefix mobile run web > logs/mobile.log 2>&1 &
+mobile_pid=$!
+trap 'kill "$server_pid" "$mobile_pid" 2>/dev/null || true; wait || true' EXIT INT TERM
+printf 'Mobile H5: http://127.0.0.1:8081\nAPI: http://127.0.0.1:9010/api/v1/health\nLogs: logs/server.log and logs/mobile.log\n'
 wait

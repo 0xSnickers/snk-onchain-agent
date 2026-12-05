@@ -1,0 +1,46 @@
+name: CD
+
+on:
+  push:
+    branches: [test, main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [test]
+        default: test
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-test:
+    name: Deploy test / pre-prod
+    if: >-
+      github.ref == 'refs/heads/test' ||
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'test')
+    runs-on: [self-hosted, linux, x64, snk-test]
+    env:
+      AGENT_EXECUTION_ENABLED: "false"
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy
+        run: bash deploy/deploy.sh
+
+      - name: Verify public path
+        run: BASE_URL=http://127.0.0.1 bash deploy/verify.sh
+
+  refuse-prod-until-host-exists:
+    name: Production deploy is not configured
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse
+        run: |
+          echo "Production host is not specified yet. The test/pre-prod topology applies, but main will not be deployed automatically."
+          exit 1

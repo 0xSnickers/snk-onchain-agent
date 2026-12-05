@@ -1,0 +1,18 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "types": ["jest", "node"],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@snk/contracts": ["../packages/contracts/src/index.ts"],
+      "@snk-tradingview-lib/core": ["../../snk-tradingview-lib/packages/core/dist/index.d.ts"],
+      "@snk-tradingview-lib/datafeed": ["../../snk-tradingview-lib/packages/datafeed/dist/index.d.ts"],
+      "@snk-tradingview-lib/overlays": ["../../snk-tradingview-lib/packages/overlays/dist/index.d.ts"],
+      "@snk-tradingview-lib/react": ["../../snk-tradingview-lib/packages/react/dist/index.d.ts"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"],
+  "exclude": ["public/tradingview", "dist"]
+}

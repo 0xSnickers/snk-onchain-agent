@@ -1,0 +1,5 @@
+ALTER TABLE "WatchedWallet"
+  ADD COLUMN IF NOT EXISTS "avatarUrl" TEXT,
+  ADD COLUMN IF NOT EXISTS "twitterUsername" TEXT,
+  ADD COLUMN IF NOT EXISTS "twitterName" TEXT,
+  ADD COLUMN IF NOT EXISTS "profileFetchedAt" TIMESTAMPTZ(3);
